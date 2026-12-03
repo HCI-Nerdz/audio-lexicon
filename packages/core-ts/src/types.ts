@@ -72,6 +72,19 @@ export type AuditionKind =
   | "chorus"
   | "flanger"
   | "phaser"
+  | "sample-rate"
+  | "bit-depth"
+  | "dither"
+  | "multiband-dynamics"
+  | "upward-compression"
+  | "pitch-shift"
+  | "autotune"
+  | "mute-solo"
+  | "latency"
+  | "buffering"
+  | "loudness-norm"
+  | "noise-suppression"
+  | "monitor-vs-program"
   | "meter";
 
 export interface TermExports {

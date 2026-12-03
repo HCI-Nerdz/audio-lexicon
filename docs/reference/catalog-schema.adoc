@@ -17,7 +17,7 @@ Each entry in `terms` requires:
 * `summary`, `plainMeaning`, `history`, `whenToUse`, `commonConfusion` (all non-empty; `plainMeaning` must expand beyond `summary`)
 * `viz`: `freq-response` | `envelope` | `waveform` | `spectrum` | `stereo` | `conceptual`
 * `parameters`: array of unique-id controls (`float`, `int`, `bool`, `enum`). Numeric params require `min`, `max`, and an in-range `default`; `enum` params require non-empty `options` containing `default`.
-* `audition`: Web Audio DSP recipe id (`none`, `meter`, biquad filters, `graphic-eq`, `linkwitz-riley`, dynamics, time/space, modulation, or stereo/utility processors)
+* `audition`: Web Audio DSP recipe id (`none`, `meter`, biquad filters, `graphic-eq`, `linkwitz-riley`, dynamics including `multiband-dynamics` / `upward-compression`, time/space, modulation including `pitch-shift` / `autotune`, digital-audio concepts `sample-rate` / `bit-depth` / `dither` / `latency` / `buffering`, broadcast concepts `loudness-norm` / `noise-suppression` / `monitor-vs-program`, or stereo/routing processors)
 * `exports`: optional `equalizerApo` template string and/or `obs` object (`filter` for built-in OBS Studio filter IDs or `note` for workflow guidance; never `filter_type`)
 
 == Semantic validation rules
