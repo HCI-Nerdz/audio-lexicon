@@ -1,0 +1,30 @@
+= Working interactive demos and catalog schema consistency
+
+== What changed
+
+=== Interactive audio demos (`packages/core-ts/src/audition.ts`)
+
+* Switched slider updates to smooth in-place `AudioParam.setTargetAtTime` updates instead of tearing down and recreating nodes on every drag tick (eliminating clicks and leaked LFO oscillators).
+* Implemented authentic Web Audio chains for every interactive term:
+** Multi-order `biquad-lowpass` / `biquad-highpass` (1st-order bilinear IIR 6 dB/oct, 2nd-order 12 dB/oct, 4th-order Butterworth 24 dB/oct) and accurate Linkwitz-Riley (`LR2`, `LR4`, `LR8`).
+** Real downward `gate` and `expander` using RMS envelope detection (replacing the compressor stub), `limiter` wired to `ceiling`/`drive`/`release`, `parallel-compression`, and rhythmic `ducking` / `sidechain` pumping.
+** True `slapback` (zero feedback), stereo `ping-pong` delay, synthetic stereo IR `reverb` + `pre-delay`, preset `convolution`, and audible `dry-wet`.
+** Distinct `chorus`, `flanger`, `phaser` (4-stage swept all-pass), `tremolo`, and `vibrato` chains.
+** Distinct `pan` (mono-summed), `balance` (L/R attenuation), `phase-invert`, `mono-sum`, `stereo-width`, and `mid-side` matrix chains.
+** Live stereo `AnalyserNode` telemetry powering real-time Peak, RMS, LUFS, True Peak, Spectrum, Spectrogram, Stereo Correlation, and Crest Factor meters plus live gain-reduction bars on dynamics views.
+* Hardened `decodeAudioUrl` to reject HTTP errors and HTML SPA fallbacks, with automatic fallback to curated `downloadUrl` sources when local MP3s have not been fetched.
+* Upgraded `scripts/generate-tone-sample.mjs` to generate a deterministic stereo CC0 bed with punchy transients, wide harmonics, and quiet breathing pockets so dynamics, spatial, and metering demos work cleanly offline.
+
+=== Visualizations and Web UI (`packages/core-ts/src/viz.ts`, `adapters/web/`)
+
+* Replaced approximate filter curves (including broken `biquad-bandpass` and fixed-slope pass curves) with exact RBJ biquad and 1st-order bilinear IIR magnitude + phase math.
+* Added accurate dynamics transfer curves, ducking/reverb envelopes, echo tap plots, stereo field visuals, live FFT/spectrogram/level/correlation meters, and axis grid labels.
+* Fixed `.controls:has([data-param^="g"])` CSS bug that squished every term with a `gain` parameter into the compact 10-band Graphic EQ grid.
+* Updated transport toggle states so conceptual terms show disabled `Dry only` and meters show `Analyzer / Live`.
+
+=== Schema, validator, and catalog content (`schemas/`, `scripts/`, `catalog/`)
+
+* Tightened `schemas/lexicon.schema.json` with parameter kind constraints, category enum, expanded `audition` enum, canonical `exports.obs` (`filter` / `note`, banning `filter_type`), and curated sample path requirements.
+* Expanded `scripts/validate-catalog.mjs` with semantic checks (version sync with `version.json`, unique parameter IDs, parameter bounds, audition parameter contracts, export placeholder resolution, stub/audition alignment, and non-duplicate `plainMeaning`).
+* Fixed all 75 catalog entries in `scripts/build-catalog.mjs` (removed duplicate `q` parameter on `band-pass`, fixed `q-bandwidth` gain, removed bogus LFO params from `pitch-shift`/`autotune`, replaced copy-pasted `commonConfusion`/`plainMeaning` text across utility/modulation/time-space/metering/broadcast terms, and preserved numeric types in OBS JSON exports).
+* Added `scripts/test-core.mjs` (`pnpm test`) and wired it into `.github/workflows/ci.yml`.

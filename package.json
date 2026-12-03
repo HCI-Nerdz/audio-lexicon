@@ -9,6 +9,7 @@
     "build": "node scripts/build-catalog.mjs && node scripts/generate-tone-sample.mjs && node scripts/fetch-curated-music.mjs && node scripts/sync-web-data.mjs && pnpm --filter @hci-nerdz/audio-lexicon-web build",
     "dev": "node scripts/sync-web-data.mjs && pnpm --filter @hci-nerdz/audio-lexicon-web dev",
     "check": "pnpm --filter @hci-nerdz/core-ts check && pnpm --filter @hci-nerdz/audio-lexicon-web check",
+    "test": "node --test scripts/test-core.mjs",
     "validate:catalog": "node scripts/validate-catalog.mjs",
     "fetch:samples": "node scripts/fetch-samples.mjs",
     "fetch:curated": "node scripts/fetch-curated-music.mjs",

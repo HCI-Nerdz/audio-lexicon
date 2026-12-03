@@ -1,5 +1,13 @@
 = Changelog
 
+== 2026-12-03
+
+=== Working interactive demos and catalog schema consistency
+
+* Replaced placeholder/broken Web Audio recipes with real, click-free DSP chains (multi-order slopes, Linkwitz-Riley, real noise gate/expander/limiter, rhythmic ducking/sidechain, reverb/pre-delay/convolution, slapback/ping-pong delay, chorus/flanger/phaser/vibrato, pan/balance/width/M-S/polarity, and live meters).
+* Fixed catalog schema, validator, and content inconsistencies across all 75 terms (removed duplicate `band-pass` `q` slider, fixed copy-pasted confusions, standardized OBS exports, fixed `.controls` CSS grid bug, and added automated DSP/catalog tests).
+* Detail: link:changelog-details/2026-12-03%20-%20working-demos-and-schema-consistency.adoc[Working interactive demos and catalog schema consistency].
+
 == 2026-11-15
 
 === README contents list
