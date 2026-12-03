@@ -1,0 +1,26 @@
+= Concept visualizations and interactive demos
+
+== What changed
+
+=== Interactive concept demos (`packages/core-ts/src/audition.ts`, `scripts/build-catalog.mjs`)
+
+* Added an inline `AudioWorkletProcessor` (`lexicon-dsp`, loaded lazily with pure Web Audio fallbacks) for sample-accurate:
+** **Sample rate** (`sample-rate`): selectable sample rates (`48 kHz` down to `4 kHz`) with toggleable 4th-order Nyquist anti-alias filtering so users hear both clean high-frequency roll-off and raw sample-and-hold aliasing.
+** **Bit depth** (`bit-depth`): selectable `16-bit` down to `3-bit` amplitude quantization.
+** **Dither** (`dither`): toggleable 1-LSB TPDF dither at low bit depths (`8`/`6`/`4-bit`).
+** **Pitch shift** (`pitch-shift`): dual-tap Hann-windowed granular delay-line pitch shifting (`-12..+12 st`) with a `Preserve tempo` toggle to contrast against tape varispeed.
+* Added 9 more pure Web Audio concept demos:
+** **Multiband dynamics**: 3-band Linkwitz-Riley-style split (`Low <250 Hz`, `Mid 250–3k Hz`, `High >3k Hz`) with per-band compressors and live per-band gain-reduction telemetry.
+** **Upward compression**: RMS-detected downward-floor upward lifter leaving peaks above threshold untouched.
+** **Pitch correction (Auto-Tune)**: vocal-formant gliding melody snapped to C Major, A Minor, Pentatonic, or Chromatic scales at configurable retune speed (`0–100 ms`).
+** **Mute / solo**: 3-band (`Lows`, `Mids`, `Highs`) mute and solo console strip switching.
+** **Latency** and **Buffering**: round-trip delay auditioning with dry+delayed comparison and buffer block size (`64–2048` samples) trade-off demo.
+** **Loudness normalization**: uniform target LUFS gain shifting (`−24` / `−16` / `−14` / `−9 LUFS`) with live LUFS telemetry.
+** **Noise suppression**: mixable stationary room fan/hum/hiss bed with adjustable suppression for clear Bypassed/Engaged A/B.
+** **Monitor vs program**: switchable Program out, Monitor cue (headphone ping), and miswired Monitor + Desktop Audio echo loop.
+
+=== Concept visualizations & architectural diagrams (`adapters/web/src/ui/concept-viz.ts`, `render.ts`)
+
+* Built dedicated live visualizations for all 13 newly interactive concepts (sample dots + Nyquist limit, quantization grid steps, fading dither tail, 3-band GR spectrum, upward-compression transfer curve, shifted harmonics + tempo bar, Auto-Tune piano-roll snap curve, 3-strip Mute/Solo mixer, Latency timeline, Buffering block & CPU/latency trade-off bars, LUFS scaling waveform, Noise floor spectrum, and Monitor/Program routing diagram).
+* Added custom signal-flow box-and-arrow diagrams for the 4 pure architectural terms (**Bus / aux / send / return**, **Insert**, **VST / plugin host**, and **APO**), leaving zero blank conceptual placeholders across all 75 terms.
+* Expanded `scripts/test-core.mjs` to cover upward-compression transfer curves and assert that every term has either an interactive audio demo or a dedicated architectural diagram.

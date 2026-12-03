@@ -118,6 +118,22 @@ test("dynamics transfer curves respond accurately to threshold, ceiling, ratio, 
   const exp = viz.mod.dynamicsTransferCurve("expander", { threshold: -24, ratio: 3 });
   assert.equal(atIn(exp, -12), -12, "expander passes audio above threshold");
   assert.ok(atIn(exp, -34) < -50, "expander pushes quiet audio further down");
+
+  const up = viz.mod.dynamicsTransferCurve("upward-compression", { threshold: -24, amount: 10 });
+  assert.equal(atIn(up, -10), -10, "upward compressor leaves loud peaks above threshold untouched");
+  assert.ok(atIn(up, -40) > -32, "upward compressor lifts quiet passages below threshold");
+});
+
+test("every term has either an interactive audio demo or a dedicated architectural diagram", () => {
+  const architecturalDiagramIds = new Set(["home", "bus-aux", "insert", "vst-host", "apo"]);
+  for (const term of Object.values(lexicon.terms)) {
+    if (term.audition === "none") {
+      assert.ok(
+        architecturalDiagramIds.has(term.id),
+        `term "${term.id}" has audition "none" without a dedicated architectural diagram`,
+      );
+    }
+  }
 });
 
 test("generated CC0 WAV bed has valid header, stereo width, and dynamic range", () => {

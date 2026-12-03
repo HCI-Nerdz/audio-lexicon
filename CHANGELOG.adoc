@@ -2,6 +2,12 @@
 
 == 2026-12-03
 
+=== Concept visualizations and interactive demos for all 75 terms
+
+* Converted 13 conceptual terms into real interactive Web Audio demos with custom live visualizations: Sample rate (downsampling + Nyquist anti-alias toggle), Bit depth, Dither (TPDF toggle), Multiband dynamics (3-band crossover + live GR), Upward compression, Pitch shift (granular tempo-preserving vs tape speed), Auto-Tune (scale-snapped melody + piano-roll curve), Mute / solo, Latency, Buffering, Loudness normalization, Noise suppression, and Monitor vs program (including miswired echo-loop demo).
+* Added custom signal-flow architectural diagrams for the 4 remaining structural terms (Bus / aux / send / return, Insert, VST / plugin host, and APO) so zero entries show a blank conceptual placeholder.
+* Detail: link:changelog-details/2026-12-03%20-%20concept-visualizations-and-interactive-demos.adoc[Concept visualizations and interactive demos].
+
 === Working interactive demos and catalog schema consistency
 
 * Replaced placeholder/broken Web Audio recipes with real, click-free DSP chains (multi-order slopes, Linkwitz-Riley, real noise gate/expander/limiter, rhythmic ducking/sidechain, reverb/pre-delay/convolution, slapback/ping-pong delay, chorus/flanger/phaser/vibrato, pan/balance/width/M-S/polarity, and live meters).
