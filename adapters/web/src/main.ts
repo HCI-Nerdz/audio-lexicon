@@ -4,11 +4,12 @@ import {
   decodeAudioUrl,
   defaultParams,
   defaultSelectedTermId,
+  isHomeTerm,
   parseLexicon,
   type AuditionGraph,
   type Lexicon,
 } from "@hci-nerdz/core-ts";
-import { paintLive, paintTree, render, type UiState } from "./ui/render.js";
+import { drawViz, paintLive, paintTree, render, resetLiveMeters, type UiState } from "./ui/render.js";
 import { effectiveTheme, initTheme, isThemeOverridden, toggleTheme } from "./theme.js";
 import "./styles.css";
 import versionJson from "./data/version.json";
@@ -63,14 +64,57 @@ const state: UiState = {
 
 const app = document.querySelector<HTMLElement>("#app")!;
 let graph: AuditionGraph | null = null;
-let bufferCache = new Map<string, AudioBuffer>();
+const bufferCache = new Map<string, AudioBuffer>();
 let sampleSwapToken = 0;
+let telemetryRaf = 0;
 
-function sampleUrl(id: string): string | null {
+function stopTelemetryLoop() {
+  if (telemetryRaf) cancelAnimationFrame(telemetryRaf);
+  telemetryRaf = 0;
+}
+
+function needsLiveTelemetry(): boolean {
+  if (!state.playing || !graph) return false;
+  const term = lex.terms[state.selectedId];
+  if (!term || isHomeTerm(term)) return false;
+  return (
+    term.audition === "meter" ||
+    term.audition === "compressor" ||
+    term.audition === "limiter" ||
+    term.audition === "expander" ||
+    term.audition === "gate" ||
+    term.audition === "ducking" ||
+    term.audition === "sidechain" ||
+    term.audition === "parallel-compression"
+  );
+}
+
+function syncTelemetryLoop() {
+  stopTelemetryLoop();
+  if (!needsLiveTelemetry()) return;
+  const tick = () => {
+    if (!needsLiveTelemetry() || !graph) {
+      telemetryRaf = 0;
+      return;
+    }
+    const term = lex.terms[state.selectedId];
+    const canvas = app.querySelector<HTMLCanvasElement>("[data-viz]");
+    if (canvas && term) {
+      drawViz(canvas, term, state.values, graph.getTelemetry());
+    }
+    telemetryRaf = requestAnimationFrame(tick);
+  };
+  telemetryRaf = requestAnimationFrame(tick);
+}
+
+function sampleUrls(id: string): { localUrl: string; fallbackUrl?: string } | null {
   const s = lex.samples.find((x) => x.id === id);
   if (!s?.path) return null;
   const name = s.path.split("/").pop();
-  return `${import.meta.env.BASE_URL}samples/${name}`;
+  return {
+    localUrl: `${import.meta.env.BASE_URL}samples/${name}`,
+    fallbackUrl: s.downloadUrl,
+  };
 }
 
 async function ensureGraph() {
@@ -84,12 +128,12 @@ async function ensureGraph() {
 }
 
 async function loadSample(id: string) {
-  const url = sampleUrl(id);
-  if (!url) throw new Error("Sample has no local path");
+  const urls = sampleUrls(id);
+  if (!urls) throw new Error("Sample has no local path");
   const g = await ensureGraph();
   let buf = bufferCache.get(id);
   if (!buf) {
-    buf = await decodeAudioUrl(g.ctx, url);
+    buf = await decodeAudioUrl(g.ctx, urls.localUrl, urls.fallbackUrl);
     bufferCache.set(id, buf);
   }
   return buf;
@@ -104,7 +148,8 @@ function applyEffect() {
 }
 
 function paint() {
-  render(app, state);
+  render(app, state, state.playing && graph ? graph.getTelemetry() : null);
+  syncTelemetryLoop();
 }
 
 function paintStatus() {
@@ -118,6 +163,7 @@ function selectTerm(termId: string, historyMode: "push" | "replace" | false = "p
     if (historyMode) syncUrl(termId, historyMode);
     return;
   }
+  resetLiveMeters();
   state.selectedId = termId;
   state.values = defaultParams(lex.terms[termId]);
   applyEffect();
@@ -138,11 +184,14 @@ async function togglePlay() {
   if (state.playing) {
     graph?.stop();
     state.playing = false;
+    stopTelemetryLoop();
     state.status = "Stopped";
     paint();
     return;
   }
   try {
+    state.status = "Loading sample…";
+    paintStatus();
     await startPlayback();
   } catch (e) {
     state.playing = false;
@@ -172,6 +221,7 @@ async function hotSwapSample(sampleId: string) {
     state.playing = true;
     state.status = `Playing · ${lex.samples.find((s) => s.id === sampleId)?.attribution ?? ""}`;
     paintStatus();
+    syncTelemetryLoop();
   } catch (e) {
     if (token !== sampleSwapToken) return;
     state.status = `Audition error: ${e instanceof Error ? e.message : String(e)}`;
@@ -260,10 +310,10 @@ app.addEventListener("input", (ev) => {
       state.values[id] = Number(t.value);
     } else {
       const raw = t.value;
-      state.values[id] = Number.isNaN(Number(raw)) ? raw : Number(raw);
+      state.values[id] = raw !== "" && !Number.isNaN(Number(raw)) ? Number(raw) : raw;
     }
     applyEffect();
-    paintLive(app, state, id);
+    paintLive(app, state, id, state.playing && graph ? graph.getTelemetry() : null);
   }
 });
 
@@ -276,6 +326,7 @@ app.addEventListener("change", (ev) => {
 window.addEventListener("popstate", () => {
   const id = termFromLocation();
   if (id === state.selectedId) return;
+  resetLiveMeters();
   state.selectedId = id;
   state.values = defaultParams(lex.terms[id]);
   applyEffect();
@@ -283,7 +334,7 @@ window.addEventListener("popstate", () => {
 });
 
 window.addEventListener("resize", () => {
-  paintLive(app, state);
+  paintLive(app, state, undefined, state.playing && graph ? graph.getTelemetry() : null);
 });
 
 initTheme(() => {

@@ -185,6 +185,16 @@ body::before {
   color: var(--ink);
 }
 
+.tree button.term:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.tree button.term.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .tree button.term.term-home {
   font-weight: 700;
   color: var(--accent);
@@ -369,7 +379,7 @@ body::before {
   margin: 1rem 0;
 }
 
-.controls:has([data-param^="g"]) {
+.controls.controls-graphic-eq {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 0.45rem 0.85rem;
 }
@@ -382,7 +392,7 @@ body::before {
   font-size: 0.9rem;
 }
 
-.controls:has([data-param^="g"]) .control {
+.controls.controls-graphic-eq .control {
   grid-template-columns: 4.2rem 1fr 3.25rem;
   font-size: 0.82rem;
 }
@@ -542,6 +552,25 @@ body::before {
 
 .fx-toggle.is-off .fx-state {
   color: #b91c1c;
+}
+
+.fx-toggle.is-conceptual,
+.fx-toggle.is-meter {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.fx-toggle.is-conceptual .fx-lamp {
+  background: var(--line);
+}
+
+.fx-toggle.is-meter .fx-lamp {
+  background: radial-gradient(circle at 35% 30%, #a5f3fc 0%, var(--accent) 60%, #0b4f44 100%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.fx-toggle.is-meter .fx-state {
+  color: var(--accent);
 }
 
 @keyframes fx-pulse-green {
