@@ -6,9 +6,10 @@
   "required": ["version", "tree", "terms", "samples"],
   "additionalProperties": false,
   "properties": {
-    "version": { "type": "string" },
+    "version": { "type": "string", "minLength": 1 },
     "tree": {
       "type": "array",
+      "minItems": 1,
       "items": { "$ref": "#/$defs/treeNode" }
     },
     "terms": {
@@ -17,6 +18,7 @@
     },
     "samples": {
       "type": "array",
+      "minItems": 1,
       "items": { "$ref": "#/$defs/sample" }
     }
   },
@@ -26,9 +28,9 @@
       "required": ["id", "label"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
-        "label": { "type": "string" },
-        "termId": { "type": "string" },
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "termId": { "type": "string", "minLength": 1 },
         "children": {
           "type": "array",
           "items": { "$ref": "#/$defs/treeNode" }
@@ -40,25 +42,73 @@
       "required": ["id", "label", "kind", "default"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
-        "label": { "type": "string" },
+        "id": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$" },
+        "label": { "type": "string", "minLength": 1 },
         "kind": { "type": "string", "enum": ["float", "int", "bool", "enum"] },
         "unit": { "type": "string" },
         "min": { "type": "number" },
         "max": { "type": "number" },
-        "step": { "type": "number" },
-        "default": {},
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "default": { "type": ["number", "boolean", "string"] },
         "options": {
           "type": "array",
+          "minItems": 1,
           "items": {
             "type": "object",
             "required": ["value", "label"],
+            "additionalProperties": false,
             "properties": {
-              "value": {},
-              "label": { "type": "string" }
+              "value": { "type": ["number", "boolean", "string"] },
+              "label": { "type": "string", "minLength": 1 }
             }
           }
         }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "enum": ["float", "int"] } } },
+          "then": {
+            "required": ["min", "max"],
+            "properties": {
+              "default": { "type": "number" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "bool" } } },
+          "then": {
+            "properties": {
+              "default": { "type": "boolean" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "enum" } } },
+          "then": {
+            "required": ["options"]
+          }
+        }
+      ]
+    },
+    "obsExport": {
+      "type": "object",
+      "additionalProperties": true,
+      "anyOf": [
+        {
+          "required": ["filter"],
+          "properties": {
+            "filter": { "type": "string", "minLength": 1 }
+          }
+        },
+        {
+          "required": ["note"],
+          "properties": {
+            "note": { "type": "string", "minLength": 1 }
+          }
+        }
+      ],
+      "not": {
+        "required": ["filter_type"]
       }
     },
     "term": {
@@ -79,15 +129,27 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "aliases": { "type": "array", "items": { "type": "string" } },
-        "category": { "type": "string" },
-        "summary": { "type": "string" },
-        "plainMeaning": { "type": "string" },
-        "history": { "type": "string" },
-        "whenToUse": { "type": "string" },
-        "commonConfusion": { "type": "string" },
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "name": { "type": "string", "minLength": 1 },
+        "aliases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "category": {
+          "type": "string",
+          "enum": [
+            "home",
+            "eq-filters",
+            "dynamics",
+            "time-space",
+            "modulation",
+            "utility-routing",
+            "metering",
+            "broadcast-live"
+          ]
+        },
+        "summary": { "type": "string", "minLength": 1 },
+        "plainMeaning": { "type": "string", "minLength": 1 },
+        "history": { "type": "string", "minLength": 1 },
+        "whenToUse": { "type": "string", "minLength": 1 },
+        "commonConfusion": { "type": "string", "minLength": 1 },
         "stub": { "type": "boolean" },
         "relatedLinks": {
           "type": "array",
@@ -96,8 +158,8 @@
             "required": ["label", "url"],
             "additionalProperties": false,
             "properties": {
-              "label": { "type": "string" },
-              "url": { "type": "string" },
+              "label": { "type": "string", "minLength": 1 },
+              "url": { "type": "string", "minLength": 1 },
               "blurb": { "type": "string" }
             }
           }
@@ -125,20 +187,39 @@
             "graphic-eq",
             "linkwitz-riley",
             "gain",
+            "pan",
+            "balance",
+            "phase-invert",
+            "mono-sum",
+            "stereo-width",
+            "mid-side",
             "delay",
+            "slapback",
+            "ping-pong",
+            "reverb",
+            "convolution",
+            "dry-wet",
             "compressor",
-            "ducking",
+            "limiter",
+            "expander",
             "gate",
+            "ducking",
+            "sidechain",
+            "parallel-compression",
             "tremolo",
-            "pan"
+            "vibrato",
+            "chorus",
+            "flanger",
+            "phaser",
+            "meter"
           ]
         },
         "exports": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "equalizerApo": { "type": "string" },
-            "obs": { "type": "object", "additionalProperties": true }
+            "equalizerApo": { "type": "string", "minLength": 1 },
+            "obs": { "$ref": "#/$defs/obsExport" }
           }
         }
       }
@@ -148,15 +229,25 @@
       "required": ["id", "title", "license", "source", "path", "attribution"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
-        "title": { "type": "string" },
-        "license": { "type": "string" },
-        "source": { "type": "string" },
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "title": { "type": "string", "minLength": 1 },
+        "license": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
         "path": { "type": "string" },
-        "attribution": { "type": "string" },
-        "downloadUrl": { "type": "string" },
+        "attribution": { "type": "string", "minLength": 1 },
+        "downloadUrl": { "type": "string", "minLength": 1 },
         "curated": { "type": "boolean" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "curated": { "const": true } }, "required": ["curated"] },
+          "then": {
+            "properties": {
+              "path": { "minLength": 1 }
+            }
+          }
+        }
+      ]
     }
   }
 }

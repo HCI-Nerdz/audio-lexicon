@@ -1,18 +1,25 @@
 import type { ParamValues, Term } from "./types.js";
 
-function fill(template: string, values: ParamValues): string {
+function fillString(template: string, values: ParamValues): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => {
     const v = values[key];
     return v === undefined ? `{${key}}` : String(v);
   });
 }
 
-function fillDeep(obj: unknown, values: ParamValues): unknown {
-  if (typeof obj === "string") return fill(obj, values);
-  if (Array.isArray(obj)) return obj.map((x) => fillDeep(x, values));
+function fillValue(obj: unknown, values: ParamValues): unknown {
+  if (typeof obj === "string") {
+    const exact = /^\{(\w+)\}$/.exec(obj);
+    if (exact) {
+      const v = values[exact[1]];
+      if (v !== undefined) return v;
+    }
+    return fillString(obj, values);
+  }
+  if (Array.isArray(obj)) return obj.map((x) => fillValue(x, values));
   if (obj && typeof obj === "object") {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(obj)) out[k] = fillDeep(v, values);
+    for (const [k, v] of Object.entries(obj)) out[k] = fillValue(v, values);
     return out;
   }
   return obj;
@@ -20,12 +27,12 @@ function fillDeep(obj: unknown, values: ParamValues): unknown {
 
 export function exportEqualizerApo(term: Term, values: ParamValues): string | null {
   if (!term.exports.equalizerApo) return null;
-  return fill(term.exports.equalizerApo, values);
+  return fillString(term.exports.equalizerApo, values);
 }
 
 export function exportObs(term: Term, values: ParamValues): Record<string, unknown> | null {
   if (!term.exports.obs) return null;
-  return fillDeep(term.exports.obs, values) as Record<string, unknown>;
+  return fillValue(term.exports.obs, values) as Record<string, unknown>;
 }
 
 export function exportBundle(term: Term, values: ParamValues): {

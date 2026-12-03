@@ -17,6 +17,16 @@ export interface ParameterDef {
   options?: ParamOption[];
 }
 
+export type CategoryId =
+  | "home"
+  | "eq-filters"
+  | "dynamics"
+  | "time-space"
+  | "modulation"
+  | "utility-routing"
+  | "metering"
+  | "broadcast-live";
+
 export type VizKind =
   | "freq-response"
   | "envelope"
@@ -38,12 +48,31 @@ export type AuditionKind =
   | "graphic-eq"
   | "linkwitz-riley"
   | "gain"
+  | "pan"
+  | "balance"
+  | "phase-invert"
+  | "mono-sum"
+  | "stereo-width"
+  | "mid-side"
   | "delay"
+  | "slapback"
+  | "ping-pong"
+  | "reverb"
+  | "convolution"
+  | "dry-wet"
   | "compressor"
-  | "ducking"
+  | "limiter"
+  | "expander"
   | "gate"
+  | "ducking"
+  | "sidechain"
+  | "parallel-compression"
   | "tremolo"
-  | "pan";
+  | "vibrato"
+  | "chorus"
+  | "flanger"
+  | "phaser"
+  | "meter";
 
 export interface TermExports {
   equalizerApo?: string;
@@ -60,7 +89,7 @@ export interface Term {
   id: string;
   name: string;
   aliases?: string[];
-  category: string;
+  category: CategoryId;
   summary: string;
   plainMeaning: string;
   history: string;

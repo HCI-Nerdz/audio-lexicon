@@ -1,12 +1,13 @@
 /**
  * Builds catalog/lexicon.json — run via: node scripts/build-catalog.mjs
  */
-import { writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { curatedSampleEntries } from "./fetch-curated-music.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const versionJson = JSON.parse(readFileSync(join(root, "version.json"), "utf8"));
 
 const freqParams = [
   { id: "freq", label: "Frequency", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 },
@@ -15,7 +16,7 @@ const freqParams = [
 ];
 
 const dynParams = [
-  { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -60, max: 0, step: 0.5, default: -18 },
+  { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -60, max: 0, step: 0.5, default: -20 },
   { id: "ratio", label: "Ratio", kind: "float", unit: ":1", min: 1, max: 20, step: 0.1, default: 4 },
   { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 0.1, max: 200, step: 0.1, default: 10 },
   { id: "release", label: "Release", kind: "float", unit: "ms", min: 1, max: 2000, step: 1, default: 100 },
@@ -35,27 +36,16 @@ function term(partial) {
   };
 }
 
-function stub(id, name, category, summary) {
-  return term({
-    id,
-    name,
-    category,
-    summary,
-    plainMeaning: summary,
-    history: "Term used across professional mixing, mastering, and live sound; details expand in later catalog revisions.",
-    whenToUse: "When the host or plugin exposes this control or label.",
-    commonConfusion: "Often confused with neighboring terms in the same category.",
-    viz: "conceptual",
-    stub: true,
-  });
-}
-
 const terms = {};
 
 function add(t) {
+  if (terms[t.id]) {
+    throw new Error(`Duplicate term id: ${t.id}`);
+  }
   terms[t.id] = t;
 }
 
+// —— Home ——
 add(term({
   id: "home",
   name: "audio-lexicon",
@@ -64,7 +54,7 @@ add(term({
   summary:
     "Pro apps bury filters behind jargon. This UI teaches what each setting means — history, sound, and controls — before you trust a knob.",
   plainMeaning:
-    "Equalizers, ducking, sidechain, Q, shelves — the words arrived from radio, consoles, and speakers. Most UIs assume you already speak that dialect. audio-lexicon puts a searchable term tree beside plain-language meaning, original usage, a live curve or envelope, and A/B audition on royalty-free audio.",
+    "Equalizers, ducking, sidechain, Q, shelves — the words arrived from radio, consoles, and speakers. Most UIs assume you already speak that dialect. audio-lexicon puts a searchable term tree beside plain-language meaning, original usage, a live curve or meter, and A/B audition on royalty-free audio.",
   history:
     "Built as an HCI Nerdz literacy surface: one shared catalog, many toolkit adapters (web, GtkD, Qt, ImGui, iced, egui, OBS dock). EqualizerAPO-aligned and OBS-flavored exports when a term maps; clarity when it does not.",
   whenToUse:
@@ -99,7 +89,7 @@ add(term({
   exports: {},
 }));
 
-// —— EQ / filters (rich) ——
+// —— EQ & filters ——
 add(term({
   id: "peaking-eq",
   name: "Peaking EQ (bell)",
@@ -115,7 +105,6 @@ add(term({
   audition: "biquad-peaking",
   exports: {
     equalizerApo: "Filter: ON PK Fc {freq} Hz Gain {gain} dB Q {q}",
-    obs: { filter_type: "peak_filter", frequency: "{freq}", gain: "{gain}", q: "{q}" },
   },
 }));
 
@@ -125,19 +114,18 @@ add(term({
   aliases: ["LPF", "high-cut"],
   category: "eq-filters",
   summary: "Lets lows through; attenuates highs above the cutoff.",
-  plainMeaning: "Frequencies above the cutoff are reduced. Steeper slopes remove highs more aggressively.",
+  plainMeaning: "Frequencies above the cutoff are reduced. Steeper slopes remove highs more aggressively, and raising Q adds a resonant peak near the corner.",
   history: "Classic analog synthesis and loudspeaker crossover building block; ‘high-cut’ is the mix-desk name for the same idea.",
-  whenToUse: "Tame harshness, hide noise, or keep a bass part from competing with cymbals.",
+  whenToUse: "Tame harshness, hide hiss, or keep a bass part from competing with cymbals.",
   commonConfusion: "Low-pass removes highs; high-pass removes lows. Names describe what they pass, not what they cut.",
   viz: "freq-response",
   parameters: [
-    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 8000 },
-    { id: "q", label: "Q / resonance", kind: "float", unit: "", min: 0.1, max: 10, step: 0.1, default: 0.707 },
+    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1800 },
+    { id: "q", label: "Q / resonance", kind: "float", unit: "", min: 0.1, max: 10, step: 0.1, default: 0.7 },
   ],
   audition: "biquad-lowpass",
   exports: {
     equalizerApo: "Filter: ON LPQ Fc {freq} Hz Q {q}",
-    obs: { filter_type: "low_pass_filter_2_pole", cutoff_hz: "{freq}" },
   },
 }));
 
@@ -148,18 +136,17 @@ add(term({
   category: "eq-filters",
   summary: "Lets highs through; attenuates lows below the cutoff.",
   plainMeaning: "Cuts rumble and low mud while keeping the rest of the signal. Every vocal and many mics start here.",
-  history: "Recording-console channel strips standardized low-cut switches long before DAW plugins; slopes often 6–24 dB/oct.",
+  history: "Recording-console channel strips standardized low-cut switches long before DAW plugins; slopes are often 6–24 dB/oct.",
   whenToUse: "Clean mic stands, HVAC rumble, and unused low end before mixing.",
   commonConfusion: "People say ‘roll off the lows’ meaning high-pass, not low-pass.",
   viz: "freq-response",
   parameters: [
-    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 2000, step: 1, default: 80 },
-    { id: "q", label: "Q / resonance", kind: "float", unit: "", min: 0.1, max: 10, step: 0.1, default: 0.707 },
+    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 4000, step: 1, default: 250 },
+    { id: "q", label: "Q / resonance", kind: "float", unit: "", min: 0.1, max: 10, step: 0.1, default: 0.7 },
   ],
   audition: "biquad-highpass",
   exports: {
     equalizerApo: "Filter: ON HPQ Fc {freq} Hz Q {q}",
-    obs: { filter_type: "high_pass_filter_2_pole", cutoff_hz: "{freq}" },
   },
 }));
 
@@ -175,13 +162,12 @@ add(term({
   commonConfusion: "A shelf changes a whole region; a peaking band is local.",
   viz: "freq-response",
   parameters: [
-    { id: "freq", label: "Corner", kind: "float", unit: "Hz", min: 20, max: 1000, step: 1, default: 120 },
-    { id: "gain", label: "Gain", kind: "float", unit: "dB", min: -24, max: 24, step: 0.1, default: 3 },
+    { id: "freq", label: "Corner", kind: "float", unit: "Hz", min: 20, max: 1000, step: 1, default: 200 },
+    { id: "gain", label: "Gain", kind: "float", unit: "dB", min: -24, max: 24, step: 0.1, default: 6 },
   ],
   audition: "biquad-lowshelf",
   exports: {
     equalizerApo: "Filter: ON LSC Fc {freq} Hz Gain {gain} dB",
-    obs: { filter_type: "low_shelf", frequency: "{freq}", gain: "{gain}" },
   },
 }));
 
@@ -191,19 +177,18 @@ add(term({
   aliases: ["treble shelf", "air shelf"],
   category: "eq-filters",
   summary: "Boost or cut everything above a corner frequency.",
-  plainMeaning: "Broad treble or ‘air’ control. Often used for polish rather than surgical fixes.",
+  plainMeaning: "Broad treble or ‘air’ control that lifts or trims everything past the corner frequency evenly.",
   history: "Companion to the bass shelf on classic tone stacks and console channel EQs.",
   whenToUse: "Add sheen or reduce harshness across the top end.",
   commonConfusion: "Not the same as a high-pass (which removes lows).",
   viz: "freq-response",
   parameters: [
-    { id: "freq", label: "Corner", kind: "float", unit: "Hz", min: 1000, max: 20000, step: 1, default: 8000 },
-    { id: "gain", label: "Gain", kind: "float", unit: "dB", min: -24, max: 24, step: 0.1, default: 3 },
+    { id: "freq", label: "Corner", kind: "float", unit: "Hz", min: 1000, max: 20000, step: 1, default: 4000 },
+    { id: "gain", label: "Gain", kind: "float", unit: "dB", min: -24, max: 24, step: 0.1, default: 6 },
   ],
   audition: "biquad-highshelf",
   exports: {
     equalizerApo: "Filter: ON HSC Fc {freq} Hz Gain {gain} dB",
-    obs: { filter_type: "high_shelf", frequency: "{freq}", gain: "{gain}" },
   },
 }));
 
@@ -213,19 +198,18 @@ add(term({
   aliases: ["band-reject", "narrow cut"],
   category: "eq-filters",
   summary: "Deep, narrow cut at a center frequency.",
-  plainMeaning: "Scoops out a thin slice—useful for hum, feedback, or a single bad resonance.",
+  plainMeaning: "Scoops out a thin slice—useful for hum, feedback, or a single bad resonance while leaving neighbors untouched.",
   history: "Feedback destroyers and graphic notches in live sound popularized surgical reject filters.",
   whenToUse: "Kill 50/60 Hz hum harmonics or a ringing room mode without gutting the tone.",
-  commonConfusion: "A notch is a cut; peaking EQ can boost or cut.",
+  commonConfusion: "A notch only cuts down toward silence at its center; peaking EQ can boost or cut by a chosen dB amount.",
   viz: "freq-response",
   parameters: [
-    { id: "freq", label: "Frequency", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 60 },
-    { id: "q", label: "Q", kind: "float", unit: "", min: 1, max: 100, step: 0.5, default: 10 },
+    { id: "freq", label: "Frequency", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 660 },
+    { id: "q", label: "Q", kind: "float", unit: "", min: 1, max: 50, step: 0.5, default: 8 },
   ],
   audition: "biquad-notch",
   exports: {
     equalizerApo: "Filter: ON NO Fc {freq} Hz Q {q}",
-    obs: { filter_type: "notch_filter", frequency: "{freq}", q: "{q}" },
   },
 }));
 
@@ -235,14 +219,15 @@ add(term({
   aliases: ["BPF"],
   category: "eq-filters",
   summary: "Passes a mid band; attenuates below and above.",
-  plainMeaning: "Only a slice of the spectrum remains—telephone effects, drum tuning, creative filtering.",
+  plainMeaning: "Only a slice of the spectrum remains—classic telephone effects, drum tuning, and creative filtering.",
   history: "Standard second-order filter type in analog synthesis (alongside LP/HP/notch).",
-  whenToUse: "Special effects or isolating a frequency region for analysis.",
+  whenToUse: "Special effects, lo-fi radio/telephone voices, or isolating a frequency region for analysis.",
   commonConfusion: "Band-pass keeps a band; band-reject (notch) removes one.",
   viz: "freq-response",
-  parameters: freqParams.filter((p) => p.id !== "gain").concat([
+  parameters: [
+    { id: "freq", label: "Frequency", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 },
     { id: "q", label: "Q", kind: "float", unit: "", min: 0.1, max: 20, step: 0.1, default: 2 },
-  ]),
+  ],
   audition: "biquad-bandpass",
   exports: {
     equalizerApo: "Filter: ON BP Fc {freq} Hz Q {q}",
@@ -255,14 +240,14 @@ add(term({
   aliases: ["phase EQ"],
   category: "eq-filters",
   summary: "Keeps magnitude flat while shifting phase around a frequency.",
-  plainMeaning: "You may not hear a solo all-pass as a tone change, but it rearranges phase—useful in crossovers and phasers.",
+  plainMeaning: "Magnitude stays at 0 dB across the whole spectrum, while phase rotates through −180° around the center frequency (dashed curve). Crucial in crossovers and phasers.",
   history: "Critical in Linkwitz-Riley crossovers and analog phaser circuits.",
   whenToUse: "Phase alignment, multi-way speakers, and modulation FX building blocks.",
-  commonConfusion: "‘All-pass’ does not mean ‘no effect’—phase still moves.",
+  commonConfusion: "‘All-pass’ does not mean ‘no effect’—the dashed phase curve still moves even though amplitude stays flat.",
   viz: "freq-response",
   parameters: [
     { id: "freq", label: "Frequency", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 },
-    { id: "q", label: "Q", kind: "float", unit: "", min: 0.1, max: 10, step: 0.1, default: 0.707 },
+    { id: "q", label: "Q", kind: "float", unit: "", min: 0.1, max: 10, step: 0.1, default: 0.7 },
   ],
   audition: "biquad-allpass",
   exports: {
@@ -276,13 +261,20 @@ add(term({
   aliases: ["Q factor", "BW"],
   category: "eq-filters",
   summary: "How wide or narrow an EQ band is.",
-  plainMeaning: "Higher Q = narrower bell. Bandwidth is the inverse idea expressed in octaves.",
-  history: "Q comes from resonant circuits in electronics; audio borrowed the same dimensionless ratio.",
-  whenToUse: "Decide whether a cut should be surgical or musical.",
-  commonConfusion: "Q is not gain. Gain is how much; Q is how wide.",
+  plainMeaning: "Higher Q produces a narrower, surgical bell; lower Q spreads the boost or cut broadly across neighboring octaves. Bandwidth is the inverse idea expressed in octaves.",
+  history: "Q comes from resonant circuits in electronics (quality factor); audio borrowed the same dimensionless ratio.",
+  whenToUse: "Decide whether a boost or cut should target one note or shape a broad tonal region.",
+  commonConfusion: "Q is not gain. Gain is how tall the bell is; Q is how narrow it is. Keep gain non-zero to hear Q change.",
   viz: "freq-response",
-  parameters: [{ id: "q", label: "Q", kind: "float", unit: "", min: 0.1, max: 20, step: 0.1, default: 1 }],
+  parameters: [
+    { id: "freq", label: "Frequency", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 },
+    { id: "gain", label: "Gain", kind: "float", unit: "dB", min: -24, max: 24, step: 0.5, default: 9 },
+    { id: "q", label: "Q", kind: "float", unit: "", min: 0.2, max: 20, step: 0.1, default: 1.5 },
+  ],
   audition: "biquad-peaking",
+  exports: {
+    equalizerApo: "Filter: ON PK Fc {freq} Hz Gain {gain} dB Q {q}",
+  },
 }));
 
 add(term({
@@ -291,22 +283,32 @@ add(term({
   aliases: ["filter order", "12 dB/oct", "24 dB/oct"],
   category: "eq-filters",
   summary: "How steeply a filter attenuates past the cutoff.",
-  plainMeaning: "Each doubling of frequency (one octave), level drops by N dB past the cutoff for an ideal slope description.",
-  history: "Filter order (1st, 2nd, 4th…) maps to 6 dB/oct steps in classic analog designs.",
-  whenToUse: "Choose gentle musical rolls vs surgical bricks.",
-  commonConfusion: "Steeper is not always better—phase and resonance change too.",
+  plainMeaning: "For every doubling (or halving) of frequency past cutoff, level drops by N dB. Each filter order adds 6 dB/octave of roll-off.",
+  history: "Filter order (1st, 2nd, 4th…) maps directly to 6 dB/oct steps per reactive pole in classic analog circuits.",
+  whenToUse: "Choose gentle musical rolls (6–12 dB/oct) vs tight separation (24 dB/oct).",
+  commonConfusion: "Steeper is not always better—higher-order minimum-phase filters add stronger phase shift and transient ringing near cutoff.",
   viz: "freq-response",
   parameters: [
-    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 },
+    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 40, max: 16000, step: 1, default: 1000 },
     {
       id: "order",
       label: "Order",
       kind: "enum",
       default: 2,
       options: [
-        { value: 1, label: "6 dB/oct" },
-        { value: 2, label: "12 dB/oct" },
-        { value: 4, label: "24 dB/oct" },
+        { value: 1, label: "1st — 6 dB/oct" },
+        { value: 2, label: "2nd — 12 dB/oct" },
+        { value: 4, label: "4th — 24 dB/oct" },
+      ],
+    },
+    {
+      id: "side",
+      label: "Filter type",
+      kind: "enum",
+      default: "low",
+      options: [
+        { value: "low", label: "Low-pass" },
+        { value: "high", label: "High-pass" },
       ],
     },
   ],
@@ -314,16 +316,87 @@ add(term({
 }));
 
 add(term({
+  id: "cutoff",
+  name: "Cutoff frequency",
+  aliases: ["corner frequency", "Fc"],
+  category: "eq-filters",
+  summary: "The corner where a filter begins its primary roll-off.",
+  plainMeaning: "On classic Butterworth filters, the cutoff is defined at the −3 dB half-power point where transition into the stopband begins.",
+  history: "Inherited from electrical filter theory, where −3 dB corresponds to half signal power (1/√2 amplitude).",
+  whenToUse: "Any low-pass, high-pass, shelf, or crossover control labeled Frequency or Cutoff.",
+  commonConfusion: "Cutoff is not a brick wall where sound instantly vanishes—energy still continues past it according to the slope.",
+  viz: "freq-response",
+  parameters: [
+    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 40, max: 16000, step: 1, default: 1200 },
+    {
+      id: "side",
+      label: "Filter type",
+      kind: "enum",
+      default: "low",
+      options: [
+        { value: "low", label: "Low-pass" },
+        { value: "high", label: "High-pass" },
+      ],
+    },
+  ],
+  audition: "biquad-lowpass",
+}));
+
+add(term({
+  id: "resonance",
+  name: "Resonance",
+  aliases: ["filter emphasis"],
+  category: "eq-filters",
+  summary: "Emphasis near the cutoff, related to Q.",
+  plainMeaning: "On synth and creative filters, pushing Q above 0.707 creates a resonant peak right at the cutoff—sweeping it makes the classic ‘wah’ or acid scream.",
+  history: "Moog ladder filters and 1970s subtractive synthesizers made resonant low-pass sweeps iconic.",
+  whenToUse: "Creative synth sweeps and tonal character; use sparingly on corrective mix EQ.",
+  commonConfusion: "High resonance can self-oscillate into a pure sine tone on some designs—very different from a gentle Butterworth roll-off.",
+  viz: "freq-response",
+  parameters: [
+    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 60, max: 12000, step: 1, default: 800 },
+    { id: "q", label: "Resonance", kind: "float", unit: "", min: 0.5, max: 18, step: 0.1, default: 6 },
+  ],
+  audition: "biquad-lowpass",
+  exports: {
+    equalizerApo: "Filter: ON LPQ Fc {freq} Hz Q {q}",
+  },
+}));
+
+add(term({
   id: "butterworth",
   name: "Butterworth",
+  aliases: ["maximally flat"],
   category: "eq-filters",
   summary: "Maximally flat passband filter response family.",
-  plainMeaning: "No ripple in the passband; common default for ‘transparent’ crossovers and HPFs.",
-  history: "Named after Stephen Butterworth (1930 paper on filter amplifiers).",
-  whenToUse: "When you want a clean, predictable roll-off without passband ripple.",
-  commonConfusion: "Butterworth vs Linkwitz-Riley: LR is often preferred for speaker crossovers because summed response is flat.",
+  plainMeaning: "Zero ripple in the passband and −3 dB right at the cutoff frequency (2nd-order uses Q = 0.7071; 4th-order cascades two tuned stages). The standard ‘transparent’ roll-off.",
+  history: "Named after British physicist Stephen Butterworth (1930 paper ‘On the Theory of Filter Amplifiers’).",
+  whenToUse: "When you want a clean, predictable roll-off without passband bump or ripple.",
+  commonConfusion: "Butterworth vs Linkwitz-Riley: two Butterworth halves sum to +3 dB at crossover, whereas Linkwitz-Riley is −6 dB at crossover so both halves sum flat.",
   viz: "freq-response",
-  parameters: [{ id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 }],
+  parameters: [
+    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 40, max: 16000, step: 1, default: 1000 },
+    {
+      id: "order",
+      label: "Order",
+      kind: "enum",
+      default: 2,
+      options: [
+        { value: 2, label: "2nd order (12 dB/oct)" },
+        { value: 4, label: "4th order (24 dB/oct)" },
+      ],
+    },
+    {
+      id: "side",
+      label: "Side",
+      kind: "enum",
+      default: "low",
+      options: [
+        { value: "low", label: "Low-pass" },
+        { value: "high", label: "High-pass" },
+      ],
+    },
+  ],
   audition: "biquad-lowpass",
 }));
 
@@ -333,13 +406,13 @@ add(term({
   aliases: ["LR4", "LR crossover"],
   category: "eq-filters",
   summary: "Crossover filter alignment that sums flat on-axis.",
-  plainMeaning: "Even-order Linkwitz-Riley is cascaded Butterworth sections (LR4 = two 2nd-order Butter stages). Lows and highs sum flat when each side uses the matching high/low pair.",
-  history: "Siegfried Linkwitz and Russ Riley; widely taught in DIY speaker and PA system design.",
-  whenToUse: "Designing or understanding speaker/PA crossovers.",
-  commonConfusion: "Not every DAW ‘crossover’ is true LR alignment.",
+  plainMeaning: "Even-order Linkwitz-Riley cascades two identical Butterworth filters (LR4 = two 2nd-order Butterworth stages), placing the crossover at −6 dB so low and high halves sum to 0 dB flat.",
+  history: "Developed by Siegfried Linkwitz and Russ Riley in 1976; the benchmark alignment in active speakers and PA crossovers.",
+  whenToUse: "Designing or understanding multi-way speaker and PA crossovers.",
+  commonConfusion: "Not every DAW ‘crossover’ is true Linkwitz-Riley alignment; check whether the crossover point sits at −6 dB.",
   viz: "freq-response",
   parameters: [
-    { id: "freq", label: "Crossover", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 },
+    { id: "freq", label: "Crossover", kind: "float", unit: "Hz", min: 40, max: 16000, step: 1, default: 1000 },
     {
       id: "order",
       label: "Order",
@@ -371,10 +444,10 @@ add(term({
   name: "Graphic EQ",
   category: "eq-filters",
   summary: "Bank of fixed-frequency boost/cut sliders.",
-  plainMeaning: "You see a ‘graphic’ of the curve as slider positions. Fast for live tuning; less precise than full parametric. This demo is a 10-band octave graphic.",
-  history: "Live sound and consumer hi-fi popularized octave and 1/3-octave graphic equalizers.",
-  whenToUse: "Room tuning, feedback hunting, broad tonal shape.",
-  commonConfusion: "Graphic ≠ parametric; centers are fixed.",
+  plainMeaning: "Slider positions literally draw a ‘graphic’ of the frequency curve. Fast for live room tuning; less surgical than full parametric EQ. This demo is a 10-band octave graphic.",
+  history: "Live sound racks and consumer hi-fi popularized 10-band octave and 31-band 1/3-octave graphic equalizers.",
+  whenToUse: "Room tuning, feedback hunting, and broad tonal shaping with instant visual feedback.",
+  commonConfusion: "Graphic ≠ parametric: band center frequencies and Q are fixed in a graphic EQ.",
   viz: "freq-response",
   parameters: graphicBands.map((hz) => ({
     id: `g${hz}`,
@@ -397,10 +470,10 @@ add(term({
   name: "Linear-phase vs minimum-phase",
   category: "eq-filters",
   summary: "Two ways EQ can treat phase while changing frequency balance.",
-  plainMeaning: "Minimum-phase (typical analog-style) shifts phase as it EQ’s. Linear-phase keeps phase relationships but can introduce pre-ringing and latency. This browser audition uses Web Audio biquads — minimum-phase only — so you can still feel the magnitude EQ while reading the phase trade-off.",
-  history: "Digital EQ made linear-phase practical; analog desks were inherently minimum-phase.",
-  whenToUse: "Mastering surgical cuts sometimes use linear-phase; tracking often prefers minimum-phase.",
-  commonConfusion: "Linear-phase is not ‘higher quality’ by default—trade latency and pre-echo.",
+  plainMeaning: "Minimum-phase (analog-style) introduces phase shift (dashed curve) as it EQs. Linear-phase holds phase flat at 0° using symmetric FIR delay, trading latency and possible pre-ringing. Audition uses minimum-phase biquads while the chart contrasts both phase responses.",
+  history: "Digital FIR filtering made linear-phase practical in mastering; analog desks were inherently minimum-phase.",
+  whenToUse: "Mastering and parallel EQ paths sometimes use linear-phase; tracking and transients usually prefer minimum-phase.",
+  commonConfusion: "Linear-phase is not automatically ‘higher quality’—on low-frequency cuts it can smear kicks with audible pre-echo.",
   viz: "freq-response",
   parameters: [
     { id: "freq", label: "Frequency", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 2500 },
@@ -412,61 +485,36 @@ add(term({
       kind: "enum",
       default: "minimum",
       options: [
-        { value: "minimum", label: "Minimum-phase (auditioned)" },
-        { value: "linear", label: "Linear-phase (magnitude only here)" },
+        { value: "minimum", label: "Minimum-phase (phase rotates)" },
+        { value: "linear", label: "Linear-phase (flat 0° phase)" },
       ],
     },
   ],
   audition: "biquad-peaking",
 }));
 
-add(term({
-  id: "cutoff",
-  name: "Cutoff frequency",
-  category: "eq-filters",
-  summary: "The corner where a filter begins its primary roll-off.",
-  plainMeaning: "Usually defined at −3 dB for many classic filters.",
-  history: "Inherited from electrical filter theory.",
-  whenToUse: "Any LP/HP/shelf/crossover control labeled frequency or cutoff.",
-  commonConfusion: "Cutoff is not always where the sound ‘disappears’—slope still continues.",
-  viz: "freq-response",
-  parameters: [{ id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 1000 }],
-  audition: "biquad-lowpass",
-}));
-
-add(term({
-  id: "resonance",
-  name: "Resonance",
-  aliases: ["filter emphasis"],
-  category: "eq-filters",
-  summary: "Emphasis near the cutoff, related to Q.",
-  plainMeaning: "On synth filters, resonance peaking at the cutoff creates the classic ‘wah’ or scream.",
-  history: "Moog and other subtractive synths made resonant low-pass iconic.",
-  whenToUse: "Creative filter sweeps; use sparingly on mix EQ.",
-  commonConfusion: "Resonance can self-oscillate on some designs—not the same as a gentle EQ Q.",
-  viz: "freq-response",
-  parameters: [
-    { id: "freq", label: "Cutoff", kind: "float", unit: "Hz", min: 20, max: 20000, step: 1, default: 800 },
-    { id: "q", label: "Resonance", kind: "float", unit: "", min: 0.1, max: 20, step: 0.1, default: 5 },
-  ],
-  audition: "biquad-lowpass",
-}));
-
-// —— Dynamics (rich) ——
+// —— Dynamics ——
 add(term({
   id: "compressor",
   name: "Compressor",
   category: "dynamics",
   summary: "Automatically reduces level when the signal exceeds a threshold.",
-  plainMeaning: "Turns down loud parts (and often adds makeup gain) so dynamics sit more evenly.",
-  history: "Broadcast and recording from the mid-20th century used leveling amplifiers (e.g. LA-2A, 1176) before digital plugins.",
-  whenToUse: "Control peaks, glue a bus, or shape punch with attack/release.",
-  commonConfusion: "Compression reduces dynamic range; limiting is a high-ratio special case.",
+  plainMeaning: "Turns down peaks above the threshold by the chosen ratio, then lets you add makeup gain so quiet and loud passages sit closer together.",
+  history: "Broadcast and recording from the mid-20th century used leveling amplifiers (LA-2A, 1176) to tame dynamic range before digital plugins.",
+  whenToUse: "Control vocal peaks, glue a drum or mix bus, or shape transient punch with attack/release.",
+  commonConfusion: "Compression reduces dynamic range above threshold; limiting is a high-ratio special case.",
   viz: "envelope",
   parameters: dynParams,
   audition: "compressor",
   exports: {
-    obs: { filter: "compressor_filter", ratio: "{ratio}", threshold: "{threshold}", attack_time: "{attack}", release_time: "{release}" },
+    obs: {
+      filter: "compressor_filter",
+      ratio: "{ratio}",
+      threshold: "{threshold}",
+      attack_time: "{attack}",
+      release_time: "{release}",
+      output_gain: "{makeup}",
+    },
   },
 }));
 
@@ -474,17 +522,25 @@ add(term({
   id: "limiter",
   name: "Limiter",
   category: "dynamics",
-  summary: "Compressor with a very high ratio that prevents exceeding a ceiling.",
-  plainMeaning: "A ‘brick wall’ (or soft) ceiling so peaks cannot pass a set level.",
-  history: "Broadcast transmitters and vinyl cutting required peak protection; brickwall limiters became mastering staples in the loudness era.",
-  whenToUse: "Catch peaks before clipping; mastering ceilings; live protection.",
-  commonConfusion: "A limiter still needs sensible threshold/ceiling—it is not magic headroom.",
+  summary: "High-ratio compressor that holds peaks under a strict ceiling.",
+  plainMeaning: "Acts like a brick wall at the ceiling level. Pushing input drive raises loudness into the ceiling while preventing output peaks from crossing it.",
+  history: "Broadcast transmitters and vinyl cutting lathes required peak protection; brickwall limiters later became mastering staples.",
+  whenToUse: "Catch peaks before digital clipping, set mastering ceilings, or protect live PA speakers.",
+  commonConfusion: "A limiter still distorts if driven too hard—it protects the ceiling, not infinite headroom.",
   viz: "envelope",
   parameters: [
-    { id: "ceiling", label: "Ceiling", kind: "float", unit: "dB", min: -12, max: 0, step: 0.1, default: -1 },
-    { id: "release", label: "Release", kind: "float", unit: "ms", min: 1, max: 500, step: 1, default: 50 },
+    { id: "ceiling", label: "Ceiling", kind: "float", unit: "dB", min: -24, max: 0, step: 0.5, default: -8 },
+    { id: "drive", label: "Input drive", kind: "float", unit: "dB", min: 0, max: 18, step: 0.5, default: 6 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 10, max: 500, step: 5, default: 60 },
   ],
-  audition: "compressor",
+  audition: "limiter",
+  exports: {
+    obs: {
+      filter: "limiter_filter",
+      threshold: "{ceiling}",
+      release_time: "{release}",
+    },
+  },
 }));
 
 add(term({
@@ -492,14 +548,27 @@ add(term({
   name: "Expander",
   category: "dynamics",
   summary: "Increases dynamic range by turning down signals below a threshold.",
-  plainMeaning: "Quiet parts get quieter—opposite direction of a compressor.",
-  history: "Noise reduction and creative dynamics; related to gates.",
-  whenToUse: "Reduce room noise between phrases without a hard gate chop.",
-  commonConfusion: "Expander ≠ compressor; watch the transfer curve direction.",
+  plainMeaning: "Quiet passages below the threshold are pushed quieter proportionally to the ratio—like a gentle noise gate that avoids hard on/off chopping.",
+  history: "Noise reduction systems (dbx, Dolby) and console dynamics modules paired downward expanders with compressors.",
+  whenToUse: "Reduce room tone or mic bleed between phrases smoothly without harsh gating.",
+  commonConfusion: "A downward expander attenuates below threshold (the opposite side of the transfer curve from a compressor).",
   viz: "envelope",
-  parameters: dynParams,
-  audition: "gate",
-  stub: true,
+  parameters: [
+    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -50, max: -5, step: 0.5, default: -24 },
+    { id: "ratio", label: "Ratio", kind: "float", unit: ":1", min: 1, max: 10, step: 0.1, default: 3 },
+    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 1, max: 100, step: 1, default: 10 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 20, max: 1000, step: 10, default: 150 },
+  ],
+  audition: "expander",
+  exports: {
+    obs: {
+      filter: "expander_filter",
+      ratio: "{ratio}",
+      threshold: "{threshold}",
+      attack_time: "{attack}",
+      release_time: "{release}",
+    },
+  },
 }));
 
 add(term({
@@ -507,20 +576,28 @@ add(term({
   name: "Noise gate",
   aliases: ["gate"],
   category: "dynamics",
-  summary: "Mutes or attenuates when level falls below a threshold.",
-  plainMeaning: "When the signal is quiet enough, the gate closes. Attack/hold/release shape the open/close.",
-  history: "Live drums and guitar amps used gates to kill bleed; still standard on console channels.",
-  whenToUse: "Drum bleed, noisy amps, podcast room tone between words (carefully).",
-  commonConfusion: "Too-high threshold chops consonants and decays.",
+  summary: "Mutes or heavily attenuates audio when level falls below a threshold.",
+  plainMeaning: "Acts like an automatic mute switch: when level drops below the threshold, the gate closes down to the range floor; when signal crosses back above, it snaps open.",
+  history: "Live drums and high-gain guitar rigs relied on hardware noise gates to kill bleed and hum between hits.",
+  whenToUse: "Suppress drum bleed, amp hiss, or keyboard/room noise between spoken phrases.",
+  commonConfusion: "Setting threshold too high chops quiet consonants and natural decay tails.",
   viz: "envelope",
   parameters: [
-    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -80, max: 0, step: 0.5, default: -40 },
-    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 0.1, max: 100, step: 0.1, default: 1 },
-    { id: "release", label: "Release", kind: "float", unit: "ms", min: 1, max: 2000, step: 1, default: 200 },
+    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -60, max: -2, step: 0.5, default: -22 },
+    { id: "range", label: "Floor / range", kind: "float", unit: "dB", min: -60, max: 0, step: 1, default: -48 },
+    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 1, max: 100, step: 1, default: 5 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 20, max: 1000, step: 10, default: 180 },
   ],
   audition: "gate",
   exports: {
-    obs: { filter: "noise_gate_filter", open_threshold: "{threshold}", attack_time: "{attack}", close_threshold: "{threshold}", hold_time: 200, release_time: "{release}" },
+    obs: {
+      filter: "noise_gate_filter",
+      open_threshold: "{threshold}",
+      close_threshold: "{threshold}",
+      attack_time: "{attack}",
+      hold_time: 100,
+      release_time: "{release}",
+    },
   },
 }));
 
@@ -529,20 +606,23 @@ add(term({
   name: "Ducking",
   aliases: ["auto-duck", "voice-over duck"],
   category: "dynamics",
-  summary: "One signal’s level automatically turns another down.",
-  plainMeaning: "Music ducks under speech: when the voice is present, the bed gets quieter, then recovers.",
-  history: "Radio voice-over and broadcast production; sidechain compression popularized the effect in dance music.",
-  whenToUse: "Podcasts, streams, ads—keep voice intelligible over beds.",
-  commonConfusion: "Ducking is a use-case; the mechanism is usually sidechain compression or a dedicated duck module.",
+  summary: "One signal’s presence automatically turns another signal down.",
+  plainMeaning: "Music ducks under speech: a simulated voice cadence triggers gain reduction by the duck depth, then smoothly recovers at the release time.",
+  history: "Radio voice-over consoles and broadcast paging invented automatic duckers so announcers stayed clear over music beds.",
+  whenToUse: "Podcasts, streams, announcements, and voice-overs where speech must stay intelligible over music.",
+  commonConfusion: "Ducking is the goal; sidechain compression or a dedicated ducker is the mechanism.",
   viz: "envelope",
   parameters: [
-    { id: "depth", label: "Duck depth", kind: "float", unit: "dB", min: 0, max: 24, step: 0.5, default: 9 },
-    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 1, max: 200, step: 1, default: 20 },
-    { id: "release", label: "Release", kind: "float", unit: "ms", min: 50, max: 2000, step: 10, default: 400 },
+    { id: "depth", label: "Duck depth", kind: "float", unit: "dB", min: 0, max: 24, step: 0.5, default: 12 },
+    { id: "rate", label: "Voice cadence", kind: "float", unit: "Hz", min: 0.2, max: 2.0, step: 0.1, default: 0.6 },
+    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 5, max: 200, step: 5, default: 20 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 50, max: 1500, step: 10, default: 350 },
   ],
   audition: "ducking",
   exports: {
-    obs: { note: "OBS uses compressor sidechain / source ducking depending on version and filter setup" },
+    obs: {
+      note: "In OBS Studio, add a Compressor filter to the music source and set Sidechain/Ducking Source to your microphone.",
+    },
   },
 }));
 
@@ -551,13 +631,18 @@ add(term({
   name: "Sidechain",
   category: "dynamics",
   summary: "A detector path that listens to a different signal than the one being processed.",
-  plainMeaning: "The compressor (or gate) watches signal B to control signal A—classic kick-ducks-bass.",
-  history: "Hardware compressors offered key/sidechain inputs; EDM made ‘sidechain’ a household word.",
-  whenToUse: "Ducking, de-essing (split-band key), kick/bass pumping.",
-  commonConfusion: "Sidechain is the control path, not a genre.",
+  plainMeaning: "The compressor watches a separate key signal (here a rhythmic four-on-the-floor kick pulse) to pump the processed track’s volume in time with the tempo.",
+  history: "Hardware compressors exposed ‘key’ or ‘sidechain insert’ jacks for de-essing and broadcast ducking before EDM made kick-driven pumping famous.",
+  whenToUse: "Kick-ducks-bass pumping, voice-over ducking, or frequency-selective de-essing.",
+  commonConfusion: "Sidechain is the control routing path, not a genre or a single preset sound.",
   viz: "envelope",
-  parameters: dynParams,
-  audition: "ducking",
+  parameters: [
+    { id: "depth", label: "Pump depth", kind: "float", unit: "dB", min: 0, max: 24, step: 0.5, default: 12 },
+    { id: "tempo", label: "Key tempo", kind: "int", unit: "BPM", min: 60, max: 180, step: 1, default: 120 },
+    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 1, max: 100, step: 1, default: 5 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 30, max: 800, step: 10, default: 220 },
+  ],
+  audition: "sidechain",
 }));
 
 add(term({
@@ -565,12 +650,14 @@ add(term({
   name: "Threshold",
   category: "dynamics",
   summary: "Level where dynamics processing starts acting.",
-  plainMeaning: "Above (compressor) or below (gate/expander) this level, the device changes gain.",
-  history: "Standard control on leveling amps and VCA compressors.",
-  whenToUse: "Set how much of the signal engages the processor.",
-  commonConfusion: "Threshold alone does nothing without ratio/range.",
+  plainMeaning: "The dividing line in dBFS: a compressor acts on audio louder than the threshold, while a gate or expander acts on audio quieter than it.",
+  history: "Standard control on leveling amplifiers and VCA dynamics processors since the 1960s.",
+  whenToUse: "Dial threshold down until the processor catches only the peaks (or noise floor) you intend.",
+  commonConfusion: "Threshold alone does nothing if ratio is 1:1 or depth/range is 0 dB.",
   viz: "envelope",
-  parameters: [{ id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -60, max: 0, step: 0.5, default: -18 }],
+  parameters: [
+    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -60, max: 0, step: 0.5, default: -24 },
+  ],
   audition: "compressor",
 }));
 
@@ -579,12 +666,15 @@ add(term({
   name: "Ratio",
   category: "dynamics",
   summary: "How strongly levels above threshold are reduced.",
-  plainMeaning: "4:1 means 4 dB over threshold becomes 1 dB at the output (idealized).",
-  history: "VCA and FET compressor front panels standardized ratio switches.",
-  whenToUse: "Gentle glue (low ratio) vs leveling/limiting (high).",
-  commonConfusion: "∞:1 is limiting territory.",
+  plainMeaning: "At 4:1, every 4 dB crossing the threshold is squashed down to 1 dB at the output. Higher ratios flatten dynamics more aggressively.",
+  history: "VCA and FET compressor front panels (like the 1176’s 4/8/12/20 buttons) standardized ratio switches.",
+  whenToUse: "Gentle mix glue (1.5:1–3:1), vocal leveling (4:1–6:1), or heavy limiting (10:1+).",
+  commonConfusion: "Ratio only applies to the portion of signal exceeding threshold—not the whole signal.",
   viz: "envelope",
-  parameters: [{ id: "ratio", label: "Ratio", kind: "float", unit: ":1", min: 1, max: 20, step: 0.1, default: 4 }],
+  parameters: [
+    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -60, max: 0, step: 0.5, default: -24 },
+    { id: "ratio", label: "Ratio", kind: "float", unit: ":1", min: 1, max: 20, step: 0.5, default: 6 },
+  ],
   audition: "compressor",
 }));
 
@@ -592,15 +682,16 @@ add(term({
   id: "attack-release",
   name: "Attack / release",
   category: "dynamics",
-  summary: "How fast processing engages and recovers.",
-  plainMeaning: "Attack: how quickly gain reduction starts. Release: how quickly it returns.",
-  history: "Timing constants define the ‘character’ of classic compressors as much as the gain cell.",
-  whenToUse: "Preserve transients (slower attack) or catch them (fast attack).",
-  commonConfusion: "Fast everything can sound pumpy or distorted; context matters.",
+  summary: "How fast dynamics processing engages and recovers.",
+  plainMeaning: "Attack controls how quickly gain reduction clamps down after a peak crosses threshold; release controls how quickly gain returns to normal afterward.",
+  history: "Timing constants define the ‘character’ of classic optical, FET, and VCA compressors as much as the gain element itself.",
+  whenToUse: "Use slower attack to let drum punch slip through, or fast attack to catch sharp peaks; tune release to the song’s groove.",
+  commonConfusion: "Ultra-fast attack and release together can cause audible pumping or low-frequency distortion.",
   viz: "envelope",
   parameters: [
-    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 0.1, max: 200, step: 0.1, default: 10 },
-    { id: "release", label: "Release", kind: "float", unit: "ms", min: 1, max: 2000, step: 1, default: 100 },
+    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -60, max: 0, step: 0.5, default: -24 },
+    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 0.5, max: 200, step: 0.5, default: 10 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 10, max: 2000, step: 10, default: 120 },
   ],
   audition: "compressor",
 }));
@@ -610,25 +701,33 @@ add(term({
   name: "Knee",
   category: "dynamics",
   summary: "Whether compression onset is abrupt (hard) or gradual (soft).",
-  plainMeaning: "Soft knee starts reducing gain before the exact threshold for a smoother transition.",
-  history: "Described in compressor manuals as hard vs soft knee curves.",
-  whenToUse: "Soft for transparent vocals; hard for assertive leveling.",
-  commonConfusion: "Knee is not the same as ratio.",
+  plainMeaning: "A 0 dB hard knee switches abruptly to the full ratio right at threshold. Increasing knee width bends the transfer curve smoothly around threshold for transparent leveling.",
+  history: "Popularized by dbx ‘OverEasy’ VCA compressors and described in compressor manuals as hard vs soft knee curves.",
+  whenToUse: "Soft knee (12–30 dB) for natural vocals and buses; hard knee (0 dB) for tight peak control and limiting.",
+  commonConfusion: "Knee shapes the transition around threshold—it does not replace ratio or threshold.",
   viz: "envelope",
-  stub: true,
+  parameters: [
+    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -50, max: 0, step: 0.5, default: -24 },
+    { id: "ratio", label: "Ratio", kind: "float", unit: ":1", min: 1, max: 20, step: 0.5, default: 8 },
+    { id: "knee", label: "Knee width", kind: "float", unit: "dB", min: 0, max: 40, step: 1, default: 20 },
+  ],
+  audition: "compressor",
 }));
 
 add(term({
   id: "makeup-gain",
   name: "Makeup gain",
   category: "dynamics",
-  summary: "Output gain to compensate for compression reduction.",
-  plainMeaning: "After turning peaks down, boost the whole signal so loudness matches again.",
-  history: "Always present on hardware compressors so comparative leveling was possible.",
-  whenToUse: "Match perceived loudness when A/B’ing bypass.",
-  commonConfusion: "Makeup can fool you into thinking ‘more compression = better’ because louder wins.",
+  summary: "Output gain added after compression to restore loudness.",
+  plainMeaning: "Compression turns peaks down, making the track quieter overall. Makeup gain lifts the whole post-compressor signal so A/B comparisons match perceived loudness.",
+  history: "Always included on studio compressors so engineers could match bypassed and engaged loudness fairly.",
+  whenToUse: "Match perceived loudness when toggling bypass so you judge tone and punch, not sheer volume.",
+  commonConfusion: "Extra makeup gain fools the ear—louder almost always sounds ‘better’ on first listen even if dynamics got worse.",
   viz: "envelope",
-  parameters: [{ id: "makeup", label: "Makeup", kind: "float", unit: "dB", min: 0, max: 24, step: 0.1, default: 6 }],
+  parameters: [
+    { id: "threshold", label: "Threshold", kind: "float", unit: "dB", min: -50, max: 0, step: 0.5, default: -24 },
+    { id: "makeup", label: "Makeup gain", kind: "float", unit: "dB", min: 0, max: 18, step: 0.5, default: 6 },
+  ],
   audition: "compressor",
 }));
 
@@ -637,25 +736,32 @@ add(term({
   name: "Parallel compression",
   aliases: ["New York compression"],
   category: "dynamics",
-  summary: "Blend a heavily compressed copy under the dry signal.",
-  plainMeaning: "Keep transients from the dry path while adding body from a squashed parallel path.",
-  history: "Associated with NYC mix engineers; also called Motown-style parallel techniques in drum rooms.",
-  whenToUse: "Drums, vocals, mix bus density without killing punch.",
-  commonConfusion: "Requires a send/blend; not just ‘more ratio’ on one insert.",
+  summary: "Blend a heavily compressed copy underneath the dry signal.",
+  plainMeaning: "Splits audio into an untouched dry path and a heavily squashed wet path, then mixes them together—keeping crisp transients while adding dense sustain underneath.",
+  history: "Associated with New York mix engineers and classic Motown bus techniques for thick, lively drums.",
+  whenToUse: "Add weight and sustain to drums, vocals, or a mix bus without crushing initial transient snap.",
+  commonConfusion: "Parallel blending lifts quiet detail differently from raising ratio on a single serial insert.",
   viz: "envelope",
-  stub: true,
+  parameters: [
+    { id: "threshold", label: "Wet threshold", kind: "float", unit: "dB", min: -50, max: -6, step: 1, default: -32 },
+    { id: "ratio", label: "Wet ratio", kind: "float", unit: ":1", min: 2, max: 20, step: 0.5, default: 12 },
+    { id: "mix", label: "Wet blend", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 45 },
+  ],
+  audition: "parallel-compression",
 }));
 
 add(term({
   id: "multiband-dynamics",
   name: "Multiband dynamics",
   category: "dynamics",
-  summary: "Split the spectrum and compress/limit each band separately.",
-  plainMeaning: "Control boom without dulling highs, or tame harshness without thinning lows.",
-  history: "Broadcast processors and mastering chains adopted multiband limiting heavily.",
-  whenToUse: "Mastering, podcast leveling, uneven spectra.",
-  commonConfusion: "More bands ≠ better; crossovers can smear if overused.",
+  summary: "Split the spectrum and compress or limit each band separately.",
+  plainMeaning: "Uses crossovers to divide low, mid, and high frequency bands, giving each band its own compressor so heavy bass does not duck bright cymbals.",
+  history: "Broadcast radio processors (Orban Optimod) and mastering suites made multiband compression standard.",
+  whenToUse: "Control intermittent low-end boom or vocal harshness without pumping the rest of the mix.",
+  commonConfusion: "More bands are not automatically better—extra crossovers add complexity and can cause phase or balance shifts.",
   viz: "spectrum",
+  parameters: [],
+  audition: "none",
   stub: true,
 }));
 
@@ -664,180 +770,805 @@ add(term({
   name: "Upward compression",
   category: "dynamics",
   summary: "Raises quieter signals toward a target instead of only cutting peaks.",
-  plainMeaning: "Brings up detail under a ceiling rather than only suppressing loud bits.",
-  history: "Discussed in modern digital processors and some vintage leveling philosophies.",
-  whenToUse: "Dialogue consistency without squashing peaks as hard.",
-  commonConfusion: "Not the same as makeup gain alone.",
-  viz: "envelope",
+  plainMeaning: "Leaves loud peaks intact while pulling soft detail up from below a threshold—reducing dynamic range from the bottom up.",
+  history: "Used in broadcast levelers, OTT-style electronic production, and modern dialogue processors.",
+  whenToUse: "Bring out quiet acoustic detail or dialogue whispers without squashing transients.",
+  commonConfusion: "Upward compression is not the same as downward compression plus makeup gain, because loud peaks above threshold remain untouched.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
   stub: true,
 }));
 
-// —— Time / space ——
-const timeSpace = [
-  ["delay", "Delay", "Echo repeats after a set time.", "delay", [
-    { id: "time", label: "Time", kind: "float", unit: "ms", min: 1, max: 1000, step: 1, default: 250 },
-    { id: "feedback", label: "Feedback", kind: "float", unit: "%", min: 0, max: 95, step: 1, default: 25 },
-    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 30 },
-  ]],
-  ["slapback", "Slapback delay", "Single short echo familiar from 1950s rockabilly.", "delay", [
-    { id: "time", label: "Time", kind: "float", unit: "ms", min: 40, max: 200, step: 1, default: 90 },
-    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 25 },
-  ]],
-  ["ping-pong", "Ping-pong delay", "Repeats alternate left/right.", "delay", [
-    { id: "time", label: "Time", kind: "float", unit: "ms", min: 1, max: 1000, step: 1, default: 300 },
-    { id: "feedback", label: "Feedback", kind: "float", unit: "%", min: 0, max: 95, step: 1, default: 35 },
-  ]],
-  ["reverb", "Reverb", "Simulated room reflections (early + late).", "none", [
-    { id: "decay", label: "Decay", kind: "float", unit: "s", min: 0.1, max: 8, step: 0.1, default: 1.8 },
-    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 25 },
-  ]],
-  ["pre-delay", "Pre-delay", "Silence before reverb tail starts—clarifies dry source.", "none", []],
-  ["dry-wet", "Dry / wet", "Blend of unprocessed vs processed signal.", "none", [
-    { id: "mix", label: "Wet", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 50 },
-  ]],
-  ["convolution", "Convolution", "Imprint an impulse response (room, gear) onto audio.", "none", []],
-];
-for (const [id, name, summary, audition, parameters] of timeSpace) {
-  add(term({
-    id,
-    name,
-    category: "time-space",
-    summary,
-    plainMeaning: summary,
-    history: "Studio effects evolved from tape loops, plates, chambers, and digital algorithms into plugin standards.",
-    whenToUse: "Space, rhythm, and depth in mixes.",
-    commonConfusion: "Delay is discrete repeats; reverb is dense reflections.",
-    viz: audition === "delay" ? "waveform" : "conceptual",
-    parameters,
-    audition,
-    stub: parameters.length === 0,
-  }));
-}
+// —— Time & space ——
+add(term({
+  id: "delay",
+  name: "Delay",
+  category: "time-space",
+  summary: "Distinct echo repeats played back after a chosen time interval.",
+  plainMeaning: "Records the incoming audio into a buffer and plays it back after Time ms. Feedback routes part of the echo back into the delay line for decaying repeats.",
+  history: "Started with reel-to-reel tape loops in the 1950s, then bucket-brigade analog chips and digital RAM delays.",
+  whenToUse: "Add rhythmic space, deepen vocals or guitars without muddying the mix like long reverb.",
+  commonConfusion: "Delay produces discrete echoes; reverb blends hundreds of dense reflections into a continuous wash.",
+  viz: "waveform",
+  parameters: [
+    { id: "time", label: "Time", kind: "float", unit: "ms", min: 20, max: 1000, step: 5, default: 260 },
+    { id: "feedback", label: "Feedback", kind: "float", unit: "%", min: 0, max: 85, step: 1, default: 35 },
+    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 35 },
+  ],
+  audition: "delay",
+}));
 
-// —— Modulation ——
-const mods = [
-  ["chorus", "Chorus", "Detuned/delayed copies thicken the sound.", "tremolo"],
-  ["flanger", "Flanger", "Short modulated delay with feedback—jet whoosh.", "tremolo"],
-  ["phaser", "Phaser", "All-pass stages create sweeping notches.", "tremolo"],
-  ["tremolo", "Tremolo", "Amplitude modulation (volume wobble).", "tremolo"],
-  ["vibrato", "Vibrato", "Pitch modulation (frequency wobble).", "none"],
-  ["pitch-shift", "Pitch shift", "Change pitch with or without changing duration.", "none"],
-  ["autotune", "Pitch correction (Auto-Tune)", "Detect and nudge pitch toward a scale.", "none"],
-];
-for (const [id, name, summary, audition] of mods) {
-  add(term({
-    id,
-    name,
-    category: "modulation",
-    summary,
-    plainMeaning: summary,
-    history: "Analog pedals and studio racks defined these names; digital plugins emulate and extend them.",
-    whenToUse: "Motion, width, or corrective pitch work.",
-    commonConfusion: "Tremolo = level; vibrato = pitch.",
-    viz: "waveform",
-    parameters: [
-      { id: "rate", label: "Rate", kind: "float", unit: "Hz", min: 0.1, max: 20, step: 0.1, default: 4 },
-      { id: "depth", label: "Depth", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 50 },
-    ],
-    audition,
-    stub: audition === "none",
-  }));
-}
+add(term({
+  id: "slapback",
+  name: "Slapback delay",
+  aliases: ["slap echo"],
+  category: "time-space",
+  summary: "A single short echo with zero feedback, iconic in 1950s rockabilly.",
+  plainMeaning: "One tight repeat roughly 60–140 ms behind the dry signal—thickens vocals and guitars without cluttering the track with lingering repeats.",
+  history: "Created at Sun Studio by Sam Phillips using the physical spacing between a tape recorder’s record and playback heads.",
+  whenToUse: "Vintage vocal thickness, dry-room depth, or snappy guitar presence.",
+  commonConfusion: "True slapback has zero (or minimal) feedback—just one crisp ‘slap’, not a long echo trail.",
+  viz: "waveform",
+  parameters: [
+    { id: "time", label: "Time", kind: "float", unit: "ms", min: 40, max: 200, step: 1, default: 95 },
+    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 40 },
+  ],
+  audition: "slapback",
+}));
 
-// —— Utility / routing ——
-const utils = [
-  ["gain-preamp", "Gain / preamp", "Input level staging before processing.", "gain", [
-    { id: "gain", label: "Gain", kind: "float", unit: "dB", min: -24, max: 24, step: 0.1, default: 0 },
-  ], { equalizerApo: "Preamp: {gain} dB" }],
-  ["pan", "Pan", "Place a mono-compatible signal in the stereo field.", "pan", [
+add(term({
+  id: "ping-pong",
+  name: "Ping-pong delay",
+  aliases: ["stereo alternating delay"],
+  category: "time-space",
+  summary: "Echo repeats alternate between left and right stereo channels.",
+  plainMeaning: "The first echo lands on the left, feeds across into the right channel for the second echo, then bounces back left—creating wide rhythmic stereo motion.",
+  history: "Pioneered with dual tape machines and stereo digital rack delays in the late 1970s and 1980s.",
+  whenToUse: "Wide stereo synth lines, vocal throws, and headphone-friendly rhythmic depth.",
+  commonConfusion: "In mono playback (or on mono speakers), ping-pong collapses into a regular mono delay.",
+  viz: "stereo",
+  parameters: [
+    { id: "time", label: "Time", kind: "float", unit: "ms", min: 40, max: 900, step: 5, default: 280 },
+    { id: "feedback", label: "Feedback", kind: "float", unit: "%", min: 0, max: 85, step: 1, default: 45 },
+    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 40 },
+  ],
+  audition: "ping-pong",
+}));
+
+add(term({
+  id: "reverb",
+  name: "Reverb",
+  aliases: ["reverberation"],
+  category: "time-space",
+  summary: "Simulated room reflections blending early echoes into a dense tail.",
+  plainMeaning: "Models how sound bounces off walls, ceiling, and floor until it decays away. Decay controls how long the tail rings (RT60); Mix balances dry presence against room wash.",
+  history: "Evolved from physical echo chambers, steel plates (EMT 140), and guitar springs to digital algorithms (Lexicon 224) and convolution.",
+  whenToUse: "Place dry recordings in a believable shared space or create lush atmospheric tails.",
+  commonConfusion: "Delay gives distinct countable repeats; reverb fuses dense reflections into one continuous ambience.",
+  viz: "envelope",
+  parameters: [
+    { id: "decay", label: "Decay", kind: "float", unit: "s", min: 0.2, max: 6, step: 0.1, default: 2.2 },
+    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 35 },
+  ],
+  audition: "reverb",
+}));
+
+add(term({
+  id: "pre-delay",
+  name: "Pre-delay",
+  category: "time-space",
+  summary: "Short silence gap before the reverb tail begins.",
+  plainMeaning: "Holds back the reverb onset by tens of milliseconds so the dry voice or transient speaks cleanly before the room reflections bloom behind it.",
+  history: "Hardware digital reverbs added pre-delay knobs to mimic the distance from a stage to a hall’s back walls.",
+  whenToUse: "Keep lead vocals upfront and intelligible even inside a large, lush reverb.",
+  commonConfusion: "Pre-delay delays only the wet reverb onset—it does not add latency to the dry signal.",
+  viz: "envelope",
+  parameters: [
+    { id: "preDelay", label: "Pre-delay", kind: "float", unit: "ms", min: 0, max: 250, step: 5, default: 60 },
+    { id: "decay", label: "Decay", kind: "float", unit: "s", min: 0.3, max: 5, step: 0.1, default: 2.0 },
+    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 40 },
+  ],
+  audition: "reverb",
+}));
+
+add(term({
+  id: "dry-wet",
+  name: "Dry / wet",
+  aliases: ["mix", "blend"],
+  category: "time-space",
+  summary: "Balance between the original unprocessed signal and the effect output.",
+  plainMeaning: "0% wet is pure dry source; 100% wet is only the processed effect (here a reverberant echo). Intermediate settings blend both paths in parallel.",
+  history: "Every guitar pedal, aux send, and studio rack exposed a Mix or Wet/Dry knob to keep articulation intact.",
+  whenToUse: "Set 100% wet on a mixer aux/send bus, or dial 15–50% wet when inserted directly on a track.",
+  commonConfusion: "On a parallel aux/send return, leaving dry mixed in causes doubling and unintended volume boosts.",
+  viz: "waveform",
+  parameters: [
+    { id: "mix", label: "Wet mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 50 },
+  ],
+  audition: "dry-wet",
+}));
+
+add(term({
+  id: "convolution",
+  name: "Convolution",
+  aliases: ["IR reverb", "impulse response"],
+  category: "time-space",
+  summary: "Imprints a recorded or synthetic impulse response onto audio.",
+  plainMeaning: "Multiplies your signal’s spectrum by an impulse response (IR)—a short acoustic fingerprint of a room, plate, hall, or speaker cabinet—to recreate its exact timbre and reflections.",
+  history: "Digital signal processing and fast FFT algorithms brought real-time convolution reverbs and amp-cab IR loaders to studio workstations in the late 1990s.",
+  whenToUse: "Realistic acoustic spaces, vintage hardware plates, or guitar/telephone speaker modeling.",
+  commonConfusion: "Convolution captures linear time-invariant responses (rooms, cabinets, EQs) accurately, not nonlinear saturation or compression.",
+  viz: "envelope",
+  parameters: [
+    {
+      id: "ir",
+      label: "Impulse response",
+      kind: "enum",
+      default: "hall",
+      options: [
+        { value: "small-room", label: "Small wood room" },
+        { value: "plate", label: "Bright studio plate" },
+        { value: "hall", label: "Concert hall" },
+        { value: "telephone", label: "Lo-fi speaker / phone" },
+      ],
+    },
+    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 55 },
+  ],
+  audition: "convolution",
+}));
+
+// —— Pitch & modulation ——
+add(term({
+  id: "chorus",
+  name: "Chorus",
+  category: "modulation",
+  summary: "Gently detuned, delayed copies thicken and widen a single source.",
+  plainMeaning: "Mixes the dry signal with stereo delay lines (~20 ms) whose delay times drift via a slow LFO, producing subtle pitch detuning like several voices playing in unison.",
+  history: "Born from 1970s Roland Jazz Chorus amps and Boss CE-1 pedals using analog bucket-brigade delay chips.",
+  whenToUse: "Lush clean guitars, warm synth pads, or widening mono backing layers.",
+  commonConfusion: "Chorus uses ~15–30 ms delays with little or no feedback; flanger uses much shorter delays (<10 ms) with strong feedback.",
+  viz: "waveform",
+  parameters: [
+    { id: "rate", label: "LFO rate", kind: "float", unit: "Hz", min: 0.1, max: 6, step: 0.1, default: 1.2 },
+    { id: "depth", label: "Depth", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 55 },
+    { id: "mix", label: "Mix", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 50 },
+  ],
+  audition: "chorus",
+}));
+
+add(term({
+  id: "flanger",
+  name: "Flanger",
+  category: "modulation",
+  summary: "Ultra-short modulated delay with feedback creating a sweeping jet whoosh.",
+  plainMeaning: "Blends dry audio with a 1–8 ms modulated delay line and feeds it back through itself, carving a moving series of harmonic comb-filter peaks and notches.",
+  history: "Named after pressing a thumb on a tape reel’s metal flange to slightly slow one of two synchronized tape machines in 1960s studios.",
+  whenToUse: "Dramatic psychedelic sweeps, metallic sheen on drums or synths, and expressive transitions.",
+  commonConfusion: "Flanging creates evenly spaced harmonic comb notches; phasing creates fewer, unevenly spaced all-pass notches.",
+  viz: "waveform",
+  parameters: [
+    { id: "rate", label: "LFO rate", kind: "float", unit: "Hz", min: 0.05, max: 4, step: 0.05, default: 0.4 },
+    { id: "depth", label: "Depth", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 65 },
+    { id: "feedback", label: "Feedback", kind: "float", unit: "%", min: 0, max: 85, step: 1, default: 55 },
+  ],
+  audition: "flanger",
+}));
+
+add(term({
+  id: "phaser",
+  name: "Phaser",
+  category: "modulation",
+  summary: "Cascaded all-pass filters sweep notches across the frequency spectrum.",
+  plainMeaning: "Runs the signal through four frequency-swept all-pass stages and sums them back with the dry path—where phase flips 180°, frequencies cancel into warm, vocal-like moving notches.",
+  history: "Classic 1970s pedals (MXR Phase 90, Small Stone) brought swirling all-pass motion to electric pianos and guitars.",
+  whenToUse: "Swirling keyboard motion, funky rhythm guitars, and psychedelic texture.",
+  commonConfusion: "A phaser shifts phase with all-pass filters (no delay line), whereas a flanger uses a tiny modulated time delay.",
+  viz: "waveform",
+  parameters: [
+    { id: "rate", label: "LFO rate", kind: "float", unit: "Hz", min: 0.05, max: 5, step: 0.05, default: 0.6 },
+    { id: "depth", label: "Sweep depth", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 75 },
+    { id: "feedback", label: "Feedback", kind: "float", unit: "%", min: 0, max: 80, step: 1, default: 40 },
+  ],
+  audition: "phaser",
+}));
+
+add(term({
+  id: "tremolo",
+  name: "Tremolo",
+  category: "modulation",
+  summary: "Rhythmic amplitude modulation (volume wobble).",
+  plainMeaning: "An LFO continuously turns the signal’s volume up and down at the chosen rate and depth without altering its pitch.",
+  history: "Built into vintage tube guitar amplifiers (Fender, Vox) and Wurlitzer electric pianos.",
+  whenToUse: "Pulsing vintage guitar beds, shimmering keys, or rhythmic gating texture.",
+  commonConfusion: "Tremolo modulates volume; vibrato modulates pitch. (Vintage Fender amps famously mislabeled their tremolo knob ‘Vibrato’.)",
+  viz: "waveform",
+  parameters: [
+    { id: "rate", label: "Rate", kind: "float", unit: "Hz", min: 0.5, max: 16, step: 0.1, default: 5 },
+    { id: "depth", label: "Depth", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 75 },
+  ],
+  audition: "tremolo",
+}));
+
+add(term({
+  id: "vibrato",
+  name: "Vibrato",
+  category: "modulation",
+  summary: "Rhythmic pitch modulation (frequency wobble).",
+  plainMeaning: "Modulates a 100% wet short delay line so the Doppler effect bends pitch gently up and down around the note without changing volume.",
+  history: "Rooted in string and vocal technique; electronic vibrato arrived via pitch-modulated analog delay pedals and synth LFOs.",
+  whenToUse: "Expressive lo-fi tape warble, synth lead expression, or subtle guitar shimmer.",
+  commonConfusion: "Vibrato changes pitch; tremolo changes loudness. Mixing dry back into vibrato turns it into chorus.",
+  viz: "waveform",
+  parameters: [
+    { id: "rate", label: "Rate", kind: "float", unit: "Hz", min: 0.5, max: 12, step: 0.1, default: 5.5 },
+    { id: "depth", label: "Depth", kind: "float", unit: "%", min: 0, max: 100, step: 1, default: 55 },
+  ],
+  audition: "vibrato",
+}));
+
+add(term({
+  id: "pitch-shift",
+  name: "Pitch shift",
+  aliases: ["transpose", "harmonizer"],
+  category: "modulation",
+  summary: "Changes musical pitch independently of playback speed.",
+  plainMeaning: "Shifts audio up or down in semitones/cents using granular windowing or phase vocoding while preserving tempo, unlike simply speeding up tape.",
+  history: "Eventide H910 Harmonizer (1975) brought real-time digital pitch shifting into recording studios.",
+  whenToUse: "Vocal harmonies, octave bass layers, sound design, or key-matching samples.",
+  commonConfusion: "Simple resampling changes both pitch and duration; true pitch shifting decouples them at the cost of windowing or formant artifacts.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "autotune",
+  name: "Pitch correction (Auto-Tune)",
+  aliases: ["pitch correction", "retune"],
+  category: "modulation",
+  summary: "Detects sung pitch and nudges it toward notes in a chosen musical scale.",
+  plainMeaning: "Tracks the fundamental frequency in real time and shifts deviations toward target scale notes—subtle at slow retune speeds, robotic at zero-millisecond hard tuning.",
+  history: "Created by Andy Hildebrand (Antares, 1997) from seismic autocorrelation math; popularized as an overt vocal effect in late-1990s pop and hip-hop.",
+  whenToUse: "Transparent vocal intonation polish or intentional hard-tuned vocal styling.",
+  commonConfusion: "Pitch correction targets specific scale notes dynamically, whereas a static pitch shifter transposes everything by a fixed interval.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+// —— Utility & routing ——
+add(term({
+  id: "gain-preamp",
+  name: "Gain / preamp",
+  aliases: ["trim", "input gain"],
+  category: "utility-routing",
+  summary: "Input level staging applied before downstream processing.",
+  plainMeaning: "Scales signal amplitude cleanly in decibels (+6 dB doubles voltage; −6 dB halves it) so downstream filters and compressors operate in their sweet spot.",
+  history: "Every analog mixing console opens with a mic preamp / trim knob at the top of the channel strip.",
+  whenToUse: "Set healthy levels before dynamics plugins or match loudness between sources.",
+  commonConfusion: "Input gain/trim feeds processors at the start of a chain; channel fader sets output mix level at the end.",
+  viz: "waveform",
+  parameters: [
+    { id: "gain", label: "Gain", kind: "float", unit: "dB", min: -24, max: 18, step: 0.5, default: 0 },
+  ],
+  audition: "gain",
+  exports: {
+    equalizerApo: "Preamp: {gain} dB",
+    obs: {
+      filter: "gain_filter",
+      db: "{gain}",
+    },
+  },
+}));
+
+add(term({
+  id: "pan",
+  name: "Pan",
+  aliases: ["panpot", "panoramic potentiometer"],
+  category: "utility-routing",
+  summary: "Places a mono-compatible signal across the left–right stereo field.",
+  plainMeaning: "Sums the source to mono and distributes it between left and right speakers using an equal-power pan law so center does not sound louder than hard left or right.",
+  history: "Short for ‘panoramic potentiometer’, invented for Disney’s Fantasia (1940) and standardized on stereo consoles.",
+  whenToUse: "Position individual instruments (guitars, percussion, backing vocals) left-to-right in a mix.",
+  commonConfusion: "Pan moves a mono source across the stereo image; Balance attenuates one side of an already-stereo track without moving the other side across.",
+  viz: "stereo",
+  parameters: [
     { id: "pan", label: "Pan", kind: "float", unit: "", min: -100, max: 100, step: 1, default: 0 },
-  ]],
-  ["balance", "Balance", "Left/right level balance for a stereo source.", "pan", [
+  ],
+  audition: "pan",
+}));
+
+add(term({
+  id: "balance",
+  name: "Balance",
+  aliases: ["L/R balance"],
+  category: "utility-routing",
+  summary: "Adjusts relative left/right loudness on a stereo source.",
+  plainMeaning: "Turns down the right channel as you lean left (and vice versa) while keeping left audio in the left speaker and right audio in the right speaker.",
+  history: "Standard control on stereo hi-fi amplifiers and DAW stereo tracks to compensate for off-center speakers or uneven stereo recordings.",
+  whenToUse: "Re-center an lopsided stereo track or headphone pair without collapsing its stereo separation.",
+  commonConfusion: "Balance does not move right-channel content into the left speaker—turning Balance hard left simply mutes the right channel.",
+  viz: "stereo",
+  parameters: [
     { id: "balance", label: "Balance", kind: "float", unit: "", min: -100, max: 100, step: 1, default: 0 },
-  ]],
-  ["mute-solo", "Mute / solo", "Silence a channel or isolate it for listening.", "none", []],
-  ["bus-aux", "Bus / aux / send / return", "Routing paths for grouping and shared effects.", "none", []],
-  ["insert", "Insert", "Processor placed directly in a channel’s signal path.", "none", []],
-  ["phase-invert", "Phase invert (polarity)", "Flip waveform polarity—fixes cancellation with miswired mics.", "none", []],
-  ["mono-sum", "Mono sum", "Combine L+R to mono to check compatibility.", "none", []],
-  ["stereo-width", "Stereo width", "Narrow or widen the stereo image.", "none", []],
-  ["mid-side", "Mid / Side (M/S)", "Encode stereo as center (mid) + difference (side).", "none", []],
-  ["dither", "Dither", "Low-level noise when reducing bit depth to hide quantization.", "none", []],
-  ["sample-rate", "Sample rate", "How many amplitude snapshots per second (e.g. 48 kHz).", "none", []],
-  ["bit-depth", "Bit depth", "Amplitude resolution per sample (e.g. 24-bit).", "none", []],
-  ["latency", "Latency", "Delay through the digital path (buffer + plugins).", "none", []],
-  ["buffering", "Buffering", "Block size trade-off between CPU stability and latency.", "none", []],
-];
-for (const row of utils) {
-  const [id, name, summary, audition, parameters, exports] = row;
-  add(term({
-    id,
-    name,
-    category: "utility-routing",
-    summary,
-    plainMeaning: summary,
-    history: "Console topology and digital audio fundamentals; names stuck as DAWs mirrored desks.",
-    whenToUse: "Gain staging, routing, and format decisions.",
-    commonConfusion: "Pan (mono placement) vs balance (stereo lean).",
-    viz: audition === "gain" || audition === "pan" ? "waveform" : "conceptual",
-    parameters: parameters || [],
-    audition: audition || "none",
-    exports: exports || {},
-    stub: !parameters || parameters.length === 0,
-  }));
-}
+  ],
+  audition: "balance",
+}));
 
-// —— Metering ——
-const meters = [
-  ["peak", "Peak", "Instantaneous maximum sample/level reading."],
-  ["rms", "RMS", "Averaged power-like level—closer to perceived loudness than peak."],
-  ["lufs", "LUFS / LKFS", "Broadcast loudness units (ITU-R BS.1770 family)."],
-  ["true-peak", "True peak", "Inter-sample peak estimate after reconstruction."],
-  ["spectrum", "Spectrum analyzer", "Level vs frequency display."],
-  ["spectrogram", "Spectrogram", "Frequency vs time intensity plot."],
-  ["correlation", "Stereo correlation", "How similar L and R are (−1 to +1)."],
-  ["crest-factor", "Crest factor", "Ratio of peak to RMS—transient density clue."],
-];
-for (const [id, name, summary] of meters) {
-  add(term({
-    id,
-    name,
-    category: "metering",
-    summary,
-    plainMeaning: summary,
-    history: "Metering evolved from mechanical VU/PPM to digital sample meters and loudness standards.",
-    whenToUse: "Judging levels, loudness compliance, and phase.",
-    commonConfusion: "Peak ≠ loudness; LUFS is for program loudness.",
-    viz: id.includes("spectrum") || id === "spectrogram" ? "spectrum" : "conceptual",
-    stub: true,
-  }));
-}
+add(term({
+  id: "phase-invert",
+  name: "Phase invert (polarity)",
+  aliases: ["polarity flip", "Ø"],
+  category: "utility-routing",
+  summary: "Flips waveform polarity upside-down (multiplies samples by −1).",
+  plainMeaning: "Turns positive waveform peaks negative and vice versa. Flipping both channels sounds identical alone; flipping just one channel reveals dramatic stereo hollowness and mono cancellation.",
+  history: "Console polarity switches (marked Ø) fixed miswired XLR cables and bottom snare mics opposing top mics.",
+  whenToUse: "Align multi-mic drum kits, dual guitar mics, or fix inverted stereo wiring.",
+  commonConfusion: "Polarity inversion is a 180° flip at all frequencies simultaneously—not a time delay (true phase shift varies with frequency).",
+  viz: "waveform",
+  parameters: [
+    { id: "invert", label: "Invert polarity", kind: "bool", default: true },
+    {
+      id: "channel",
+      label: "Channel",
+      kind: "enum",
+      default: "right",
+      options: [
+        { value: "right", label: "Right only (audible cancellation)" },
+        { value: "both", label: "Both L + R (pure polarity flip)" },
+      ],
+    },
+  ],
+  audition: "phase-invert",
+  exports: {
+    obs: {
+      filter: "invert_polarity_filter",
+    },
+  },
+}));
 
-// —— Broadcast / live / OBS ——
-const broadcast = [
-  ["noise-suppression", "Noise suppression", "Estimate and reduce stationary or learned noise.", "obs", { filter: "noise_suppress_filter" }],
-  ["noise-gate-live", "Noise gate (live/OBS)", "Gate tuned for mics on streams and conferences.", "obs", { filter: "noise_gate_filter" }],
-  ["vst-host", "VST / plugin host", "Host loads third-party processors in a DAW or wrapper.", "none", null],
-  ["apo", "APO (Audio Processing Object)", "Windows user-mode audio effect injected in the shared audio engine—Equalizer APO’s niche.", "none", null],
-  ["loudness-norm", "Loudness normalization", "Adjust gain to a target LUFS for platforms/broadcast.", "none", null],
-  ["duck-under-voice", "Duck under voice", "Practical ducking of music/beds under speech for streams.", "none", null],
-  ["monitor-vs-program", "Monitor vs program", "Cue/headphone mix vs what the audience hears.", "none", null],
-];
-for (const [id, name, summary, _kind, obs] of broadcast) {
-  add(term({
-    id,
-    name,
-    category: "broadcast-live",
-    summary,
-    plainMeaning: summary,
-    history: "Live sound, broadcast engineering, and streaming tools reused studio vocabulary with platform-specific filters.",
-    whenToUse: "Streaming, podcasts, and system-wide Windows processing.",
-    commonConfusion: "APO is not a VST host; OBS filters are per-source, not system-wide.",
-    viz: "conceptual",
-    exports: obs ? { obs } : {},
-    stub: true,
-  }));
-}
+add(term({
+  id: "mono-sum",
+  name: "Mono sum",
+  aliases: ["mono check", "L+R"],
+  category: "utility-routing",
+  summary: "Combines left and right channels into a single mono signal.",
+  plainMeaning: "Averages left and right ((L + R) / 2) and plays the identical mono result to both speakers—immediately exposing phase cancellation or vanished instruments.",
+  history: "Studio monitor controllers include a ‘Mono’ button to check AM radio, club PA, and phone-speaker translation.",
+  whenToUse: "Verify your mix still holds together on single-speaker phones, smart speakers, and mono PAs.",
+  commonConfusion: "Mono sum is not taking only the left channel—it adds both channels together, so out-of-phase stereo differences cancel out.",
+  viz: "stereo",
+  parameters: [
+    { id: "mono", label: "Sum to mono", kind: "bool", default: true },
+  ],
+  audition: "mono-sum",
+}));
+
+add(term({
+  id: "stereo-width",
+  name: "Stereo width",
+  aliases: ["stereo imager", "widener"],
+  category: "utility-routing",
+  summary: "Narrows toward mono or widens stereo separation via Mid/Side gain.",
+  plainMeaning: "0% removes the Side difference completely (pure mono), 100% is the original stereo image, and values above 100% boost the Side component for extra width.",
+  history: "Rooted in Alan Blumlein’s 1931 stereo matrixing and later hardware/plugin stereo imagers.",
+  whenToUse: "Tighten bass to center or gently open up stereo pads and room mics.",
+  commonConfusion: "Stereo width has no effect on a pure mono signal (where L = R, so Side = 0), and over-widening collapses badly in mono.",
+  viz: "stereo",
+  parameters: [
+    { id: "width", label: "Width", kind: "float", unit: "%", min: 0, max: 200, step: 5, default: 150 },
+  ],
+  audition: "stereo-width",
+}));
+
+add(term({
+  id: "mid-side",
+  name: "Mid / Side (M/S)",
+  aliases: ["M/S matrix"],
+  category: "utility-routing",
+  summary: "Encodes stereo as center sum (Mid) plus left–right difference (Side).",
+  plainMeaning: "Transforms L/R into Mid = (L + R)/2 (everything shared in the center) and Side = (L − R)/2 (everything panned wide), lets you adjust each independently, then decodes back to L/R.",
+  history: "Invented by Alan Blumlein in 1931 and used in FM stereo radio, vinyl cutting, and mastering EQ.",
+  whenToUse: "Solo the Side channel to inspect stereo width, cut center vocal mud, or trim wide cymbals independently.",
+  commonConfusion: "‘Mid’ means center stereo image—not midrange frequencies (500 Hz–2 kHz).",
+  viz: "stereo",
+  parameters: [
+    { id: "midGain", label: "Mid gain", kind: "float", unit: "dB", min: -24, max: 12, step: 0.5, default: 0 },
+    { id: "sideGain", label: "Side gain", kind: "float", unit: "dB", min: -24, max: 12, step: 0.5, default: 3 },
+  ],
+  audition: "mid-side",
+}));
+
+add(term({
+  id: "mute-solo",
+  name: "Mute / solo",
+  category: "utility-routing",
+  summary: "Silences a channel or isolates it for focused listening.",
+  plainMeaning: "Mute cuts one channel out of the mix; Solo mutes every other channel (or routes this channel to a cue bus) so you can inspect it in isolation.",
+  history: "Standard illuminated switches beside every fader on analog studio and live consoles.",
+  whenToUse: "Audition clicks, noise, or EQ moves on one track, then un-solo to judge in full mix context.",
+  commonConfusion: "Solo-in-place changes the main mix output, whereas PFL (Pre-Fader Listen) solos only in the engineer’s headphones.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "bus-aux",
+  name: "Bus / aux / send / return",
+  aliases: ["submix", "FX send"],
+  category: "utility-routing",
+  summary: "Routing paths for grouping tracks and sharing effects across channels.",
+  plainMeaning: "A Bus sums multiple tracks together (like a Drum Bus) for collective processing. An Aux Send splits a copy from channels to a shared Return (like one reverb serving five vocals).",
+  history: "Copper summing buses inside analog mixing desks gave the architecture its name.",
+  whenToUse: "Group instruments for bus compression, build separate headphone cue mixes, or share one reverb across a mix.",
+  commonConfusion: "Routing to a Bus moves the whole track’s output; an Aux Send taps a parallel copy while the dry track keeps going.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "insert",
+  name: "Insert",
+  category: "utility-routing",
+  summary: "Serial processor placed directly inline in a channel’s signal path.",
+  plainMeaning: "Breaks open a channel’s signal chain so 100% of the audio flows through the EQ, gate, or compressor before continuing to the fader.",
+  history: "On analog consoles, insert jacks used TRS send/return cables to patch outboard EQs and compressors directly into one strip.",
+  whenToUse: "Corrective EQ, noise gates, and standard channel compression where you want the whole signal processed.",
+  commonConfusion: "An insert processes the signal in series (inline), whereas an aux send processes a parallel copy.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "dither",
+  name: "Dither",
+  category: "utility-routing",
+  summary: "Tiny shaped noise added when reducing bit depth to prevent harsh quantization distortion.",
+  plainMeaning: "When truncating 24-bit or 32-bit float audio down to 16-bit (CD), rounding errors create correlated buzz on quiet fade-outs. Dither replaces that ugly distortion with benign, ultra-quiet hiss.",
+  history: "Borrowed from WWII mechanical computers and formalized for digital audio in the 1970s–1980s.",
+  whenToUse: "Apply once at the very final export step when lowering bit depth (e.g. 24-bit master to 16-bit WAV).",
+  commonConfusion: "You do not need dither when staying in 32-bit float or keeping the same bit depth—only when reducing integer bit depth.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "sample-rate",
+  name: "Sample rate",
+  aliases: ["Fs", "44.1 kHz", "48 kHz"],
+  category: "utility-routing",
+  summary: "How many amplitude snapshots per second represent an audio waveform.",
+  plainMeaning: "Measured in Hz (commonly 44.1 kHz for music or 48 kHz for video/broadcast). By the Nyquist theorem, a sample rate captures frequencies up to half its rate cleanly.",
+  history: "44.1 kHz originated from Sony’s video-tape PCM adapters and CD red-book specs; 48 kHz became the broadcast and film standard.",
+  whenToUse: "Match your interface, DAW, and OBS to one consistent sample rate (usually 48 kHz for video/streaming) to avoid resampling glitches.",
+  commonConfusion: "Higher sample rates (96/192 kHz) extend ultrasonic frequency bandwidth, not dynamic range—dynamic range is governed by bit depth.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "bit-depth",
+  name: "Bit depth",
+  aliases: ["word length", "16-bit", "24-bit", "32-bit float"],
+  category: "utility-routing",
+  summary: "Number of bits storing each sample’s amplitude precision.",
+  plainMeaning: "Sets the dynamic range and noise floor: 16-bit gives ~96 dB of range, 24-bit gives ~144 dB, and 32-bit float adds virtually unclippable internal headroom.",
+  history: "Progressed from 16-bit CD audio to 24-bit studio converters and 32/64-bit floating-point DAW engines.",
+  whenToUse: "Record and mix at 24-bit or 32-bit float for generous headroom; deliver 16-bit or 24-bit masters as required.",
+  commonConfusion: "Bit depth does not make audio ‘stair-stepped’ at playback—reconstruction filters produce smooth waveforms; bit depth sets the quantization noise floor.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "latency",
+  name: "Latency",
+  aliases: ["round-trip delay"],
+  category: "utility-routing",
+  summary: "Total time delay through the digital audio chain.",
+  plainMeaning: "Sum of ADC/DAC conversion, audio buffer size, and any plugin look-ahead (such as linear-phase EQs or brickwall limiters) between making a sound and hearing it back.",
+  history: "Became a daily concern as computer DAWs replaced near-zero-latency analog tape paths in the 1990s.",
+  whenToUse: "Keep round-trip latency under ~10 ms when recording vocals or instruments live; latency matters far less during mixing.",
+  commonConfusion: "Buffer size is only part of latency—heavy look-ahead plugins can add 50–100 ms even with a tiny interface buffer.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "buffering",
+  name: "Buffering",
+  aliases: ["buffer size", "block size"],
+  category: "utility-routing",
+  summary: "Chunk size of samples processed at once—trading CPU stability against latency.",
+  plainMeaning: "Small buffers (64–128 samples) deliver low latency for live monitoring but stress the CPU; larger buffers (512–2048 samples) give plugins more time and prevent crackles/dropouts.",
+  history: "Core design trade-off of packetized computer audio drivers (ASIO, Core Audio, PipeWire, WASAPI).",
+  whenToUse: "Drop buffer size while tracking live instruments; raise it while mixing large plugin-heavy sessions.",
+  commonConfusion: "Raising buffer size never lowers audio quality—it only increases monitoring delay while preventing clicks and dropouts.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+// —— Metering & analysis (live real-time AnalyserNode meters!) ——
+add(term({
+  id: "peak",
+  name: "Peak",
+  aliases: ["sample peak", "dBFS"],
+  category: "metering",
+  summary: "Instantaneous maximum sample amplitude reading in dBFS.",
+  plainMeaning: "Tracks the single highest digital sample value at each instant (0 dBFS is full scale). Press Play to watch live L/R sample peak bars with peak-hold markers.",
+  history: "Fast digital peak meters replaced slower analog VU needles once digital clipping became unforgiving above 0 dBFS.",
+  whenToUse: "Ensure recordings and buses never hit 0 dBFS digital clipping.",
+  commonConfusion: "Peak measures momentary voltage spikes, not perceived loudness—a snappy snare can peak at −1 dBFS yet sound quieter than a thick −10 dBFS synth.",
+  viz: "waveform",
+  parameters: [],
+  audition: "meter",
+}));
+
+add(term({
+  id: "rms",
+  name: "RMS",
+  aliases: ["root mean square"],
+  category: "metering",
+  summary: "Time-averaged power level—much closer to perceived loudness than peak.",
+  plainMeaning: "Computes the root-mean-square average over a short time window (~300 ms), smoothing away brief spikes to show sustained energy. Press Play to compare live RMS against peak.",
+  history: "Analog VU meters approximated RMS behavior mechanically; digital RMS meters brought calibrated dBFS averaging to DAWs.",
+  whenToUse: "Judge body, sustain, and approximate mix energy alongside peak headroom.",
+  commonConfusion: "RMS treats all frequencies equally (unweighted), whereas LUFS adds K-weighting for human hearing sensitivity.",
+  viz: "waveform",
+  parameters: [],
+  audition: "meter",
+}));
+
+add(term({
+  id: "lufs",
+  name: "LUFS / LKFS",
+  aliases: ["loudness units", "EBU R128", "ITU-R BS.1770"],
+  category: "metering",
+  summary: "Perceptually weighted broadcast loudness units (ITU-R BS.1770 family).",
+  plainMeaning: "Applies K-weighting (high-shelf emphasis + low-frequency roll-off) to match human ear sensitivity, producing momentary, short-term, and integrated loudness. Press Play for a live momentary/short-term estimate.",
+  history: "Standardized by ITU-R BS.1770 and EBU R128 (2010) to end TV commercial loudness wars and later adopted by streaming platforms.",
+  whenToUse: "Target broadcast (−23 / −24 LUFS), podcast (−16 LUFS), or streaming loudness (−14 LUFS) consistently.",
+  commonConfusion: "LUFS and LKFS are numerically identical (1 LU = 1 dB); European standards say LUFS while North American ATSC says LKFS.",
+  viz: "waveform",
+  parameters: [],
+  audition: "meter",
+}));
+
+add(term({
+  id: "true-peak",
+  name: "True peak",
+  aliases: ["dBTP", "inter-sample peak"],
+  category: "metering",
+  summary: "Estimates inter-sample peaks after analog reconstruction (dBTP).",
+  plainMeaning: "Even if no individual digital sample exceeds 0 dBFS, the smooth analog wave reconstructed between adjacent samples can overshoot 0 dBTP and clip DACs or MP3/AAC encoders. Press Play to watch live oversampled true-peak vs sample-peak readings.",
+  history: "Formalized alongside ITU-R BS.1770 using 4× oversampling to catch inter-sample clipping in hot masters.",
+  whenToUse: "Keep mastered exports at or below −1.0 dBTP so lossy codecs (AAC/MP3/Opus) do not clip.",
+  commonConfusion: "A standard sample peak meter can read −0.1 dBFS while true peak actually clips at +0.8 dBTP.",
+  viz: "waveform",
+  parameters: [],
+  audition: "meter",
+}));
+
+add(term({
+  id: "spectrum",
+  name: "Spectrum analyzer",
+  aliases: ["RTA", "FFT analyzer"],
+  category: "metering",
+  summary: "Live level-versus-frequency display across the audible band.",
+  plainMeaning: "Uses a Fast Fourier Transform (FFT) to break audio into frequency bins from 20 Hz to 20 kHz in real time. Press Play to inspect the sample’s live spectral balance.",
+  history: "Hardware real-time analyzers (RTAs) used banks of bandpass filters before digital FFT analyzers became standard in every DAW.",
+  whenToUse: "Spot hidden sub-bass rumble, resonant peaks, or tonal gaps you might miss on small speakers.",
+  commonConfusion: "Flat pink noise slopes down on linear-frequency FFTs unless tilt-compensated; always trust your ears alongside the graph.",
+  viz: "spectrum",
+  parameters: [],
+  audition: "meter",
+}));
+
+add(term({
+  id: "spectrogram",
+  name: "Spectrogram",
+  aliases: ["sonogram", "waterfall"],
+  category: "metering",
+  summary: "Time-versus-frequency intensity map showing how harmonics evolve.",
+  plainMeaning: "Plots time along the horizontal axis, frequency vertically, and brightness/color as energy—revealing clicks, hum lines, speech formants, and cymbal decay. Press Play to watch the live scrolling spectrogram.",
+  history: "Developed at Bell Labs in the 1940s for speech research and now essential in audio repair (iZotope RX) and acoustics.",
+  whenToUse: "Locate brief clicks, constant mains hum harmonics, or frequency-sweeping artifacts visually.",
+  commonConfusion: "A spectrum analyzer shows one instant’s snapshot; a spectrogram keeps a scrolling history of how frequencies change over time.",
+  viz: "spectrum",
+  parameters: [],
+  audition: "meter",
+}));
+
+add(term({
+  id: "correlation",
+  name: "Stereo correlation",
+  aliases: ["phase meter", "phase correlation"],
+  category: "metering",
+  summary: "Measures how similar left and right channels are, from −1 to +1.",
+  plainMeaning: "+1 means left and right are identical (pure mono); 0 means wide uncorrelated stereo; negative values toward −1 mean out-of-phase audio that will cancel when summed to mono. Press Play for a live correlation meter.",
+  history: "Broadcast consoles and mastering suites paired correlation meters with vectorscopes to catch mono-incompatible mixes before air.",
+  whenToUse: "Check wide synths, reverbs, and stereo mics to make sure correlation stays mostly positive (+0.2 to +1).",
+  commonConfusion: "A reading around +0.5 is healthy wide stereo—you do not want +1 everywhere (that would be mono), only to avoid sustained negative readings.",
+  viz: "stereo",
+  parameters: [],
+  audition: "meter",
+}));
+
+add(term({
+  id: "crest-factor",
+  name: "Crest factor",
+  aliases: ["peak-to-RMS", "PSR"],
+  category: "metering",
+  summary: "Difference in dB between peak level and average RMS level.",
+  plainMeaning: "Measures punch and transient headroom: a snappy acoustic drum hit has a high crest factor (14–20 dB), while a heavily squashed master drops to 4–8 dB. Press Play to watch live peak-to-RMS crest factor.",
+  history: "Derived from electrical waveform analysis and adopted in mastering to diagnose over-compression.",
+  whenToUse: "Check whether limiting or bus compression has flattened all transient life out of a mix.",
+  commonConfusion: "A low crest factor is not ‘louder quality’—crushing crest factor too low makes music fatiguing and lifeless.",
+  viz: "waveform",
+  parameters: [],
+  audition: "meter",
+}));
+
+// —— Broadcast, live & OBS ——
+add(term({
+  id: "noise-suppression",
+  name: "Noise suppression",
+  aliases: ["denoise", "RNNoise", "Speex"],
+  category: "broadcast-live",
+  summary: "Estimates and subtracts stationary or ML-detected background noise.",
+  plainMeaning: "Separates steady fan hum, AC hiss, or keyboard clatter from human speech using spectral subtraction (Speex) or neural voice models (RNNoise, NVIDIA Broadcast).",
+  history: "Telecom codecs and VoIP pioneered real-time speech denoisers; OBS Studio bundled Speex and RNNoise directly into audio filters.",
+  whenToUse: "Clean untreated rooms on livestreams, calls, and voice chat before gating or compression.",
+  commonConfusion: "Noise suppression removes noise even while you talk; a noise gate only mutes silence between words.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  exports: {
+    obs: {
+      filter: "noise_suppress_filter",
+      method: "rnnoise",
+    },
+  },
+  stub: true,
+}));
+
+add(term({
+  id: "noise-gate-live",
+  name: "Noise gate (live/OBS)",
+  aliases: ["mic gate", "OBS gate"],
+  category: "broadcast-live",
+  summary: "Voice-tuned noise gate configured for microphones on streams and calls.",
+  plainMeaning: "Mutes an idle microphone below the threshold so keyboard clicks and room tone disappear between sentences, with fast attack so opening syllables stay crisp.",
+  history: "Live broadcast desks and OBS Studio standardized open/close hysteresis thresholds plus hold time to stop speech gates from chattering.",
+  whenToUse: "Keep a desktop mic quiet whenever you stop speaking on a stream or call.",
+  commonConfusion: "If the gate opens abruptly on a loud room floor, background hiss rushes in behind every word—pair mild noise suppression before the gate.",
+  viz: "envelope",
+  parameters: [
+    { id: "threshold", label: "Open threshold", kind: "float", unit: "dB", min: -60, max: -5, step: 0.5, default: -28 },
+    { id: "range", label: "Floor / range", kind: "float", unit: "dB", min: -60, max: 0, step: 1, default: -54 },
+    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 1, max: 100, step: 1, default: 5 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 20, max: 1000, step: 10, default: 160 },
+  ],
+  audition: "gate",
+  exports: {
+    obs: {
+      filter: "noise_gate_filter",
+      open_threshold: "{threshold}",
+      close_threshold: "{threshold}",
+      attack_time: "{attack}",
+      hold_time: 150,
+      release_time: "{release}",
+    },
+  },
+}));
+
+add(term({
+  id: "duck-under-voice",
+  name: "Duck under voice",
+  aliases: ["stream ducking", "broadcast ducker"],
+  category: "broadcast-live",
+  summary: "Practical ducking of game or music audio whenever a host speaks.",
+  plainMeaning: "Lowers background music automatically during speech bursts and brings it smoothly back up during pauses so viewers never fight to hear commentary.",
+  history: "Standard in talk radio and live commentary desks; in OBS Studio it is wired via a Compressor filter’s Sidechain/Ducking Source.",
+  whenToUse: "Livestreams, tutorials, and co-hosted podcasts with background music or game audio.",
+  commonConfusion: "Overly fast release makes music surge awkwardly between every breath—400–700 ms release sounds far more natural for speech.",
+  viz: "envelope",
+  parameters: [
+    { id: "depth", label: "Duck depth", kind: "float", unit: "dB", min: 0, max: 24, step: 0.5, default: 12 },
+    { id: "rate", label: "Speech cadence", kind: "float", unit: "Hz", min: 0.2, max: 1.5, step: 0.1, default: 0.5 },
+    { id: "attack", label: "Attack", kind: "float", unit: "ms", min: 5, max: 150, step: 5, default: 15 },
+    { id: "release", label: "Release", kind: "float", unit: "ms", min: 100, max: 1500, step: 25, default: 500 },
+  ],
+  audition: "ducking",
+  exports: {
+    obs: {
+      note: "Add a Compressor filter to your Desktop/Music source in OBS and pick your Mic as Sidechain/Ducking Source.",
+    },
+  },
+}));
+
+add(term({
+  id: "vst-host",
+  name: "VST / plugin host",
+  aliases: ["VST2", "VST3", "CLAP", "AU"],
+  category: "broadcast-live",
+  summary: "Application or wrapper that loads third-party audio effect plugins.",
+  plainMeaning: "Provides audio buffers, parameter automation, and a UI window so modular third-party EQs, compressors, and instruments can run inside a DAW, OBS, or Equalizer APO.",
+  history: "Steinberg introduced VST in 1996 (Cubase); Audio Units (macOS), LV2 (Linux), and CLAP later joined the plugin ecosystem.",
+  whenToUse: "When built-in host filters are too basic and you need specialized EQs, limiters, or restoration plugins.",
+  commonConfusion: "OBS Studio supports VST2 plugins per audio source, not VST3 natively; Equalizer APO also loads VST2 system-wide.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "apo",
+  name: "APO (Audio Processing Object)",
+  aliases: ["Windows APO", "Equalizer APO"],
+  category: "broadcast-live",
+  summary: "Windows user-mode audio effect injected into the OS audio engine.",
+  plainMeaning: "Runs inside Windows Audio Engine per playback or capture device, applying EQ, preamp, or convolution across every app system-wide with very low latency.",
+  history: "Introduced with Windows Vista’s WASAPI audio stack; Equalizer APO turned it into an open, text-configurable power tool.",
+  whenToUse: "Headphone EQ profiles (AutoEq), room correction, or system-wide microphone filtering on Windows.",
+  commonConfusion: "An APO is a Windows OS audio hook, not a standalone DAW; WASAPI Exclusive mode bypasses APOs completely.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "loudness-norm",
+  name: "Loudness normalization",
+  aliases: ["LUFS target", "ReplayGain"],
+  category: "broadcast-live",
+  summary: "Adjusts overall playback gain so different tracks or streams hit one loudness target.",
+  plainMeaning: "Measures integrated loudness in LUFS and shifts the entire file’s volume up or down uniformly so quiet and loud content play back at a consistent level.",
+  history: "Evolved from ReplayGain (2001) and EBU R128 into platform normalization across YouTube (−14 LUFS), Spotify (−14 LUFS), and Apple Music (−16 LUFS).",
+  whenToUse: "Prepare podcasts, videos, and playlists so listeners never reach for the volume knob between items.",
+  commonConfusion: "Loudness normalization turns volume up or down uniformly—unlike peak normalization (which only looks at the single highest sample) and unlike compression (which changes internal dynamics).",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
+
+add(term({
+  id: "monitor-vs-program",
+  name: "Monitor vs program",
+  aliases: ["cue mix", "OBS monitoring"],
+  category: "broadcast-live",
+  summary: "Separates what the operator hears in headphones from what the audience hears.",
+  plainMeaning: "Monitor (cue) feeds your headphones or studio speakers so you can preview alerts or mics privately; Program (output) is the live feed going to stream, broadcast, or recording.",
+  history: "Core broadcast-desk split between Control Room Monitor and Program Out buses.",
+  whenToUse: "Configure OBS Audio Monitoring (‘Monitor Only’, ‘Monitor and Output’, ‘Monitor Off’) without causing double-audio echo.",
+  commonConfusion: "Enabling ‘Monitor and Output’ on a source whose monitor device is also captured by Desktop Audio creates an instant echo loop for viewers.",
+  viz: "conceptual",
+  parameters: [],
+  audition: "none",
+  stub: true,
+}));
 
 const tree = [
   { id: "node-home", label: "Home", termId: "home" },
@@ -861,34 +1592,45 @@ const tree = [
   {
     id: "time-space",
     label: "Time & space",
-    children: timeSpace.map(([id]) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
+    children: [
+      "delay", "slapback", "ping-pong", "reverb", "pre-delay", "dry-wet", "convolution",
+    ].map((id) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
   },
   {
     id: "modulation",
     label: "Pitch & modulation",
-    children: mods.map(([id]) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
+    children: [
+      "chorus", "flanger", "phaser", "tremolo", "vibrato", "pitch-shift", "autotune",
+    ].map((id) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
   },
   {
     id: "utility-routing",
     label: "Utility & routing",
-    children: utils.map(([id]) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
+    children: [
+      "gain-preamp", "pan", "balance", "phase-invert", "mono-sum", "stereo-width", "mid-side",
+      "mute-solo", "bus-aux", "insert", "dither", "sample-rate", "bit-depth", "latency", "buffering",
+    ].map((id) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
   },
   {
     id: "metering",
     label: "Metering & analysis",
-    children: meters.map(([id]) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
+    children: [
+      "peak", "rms", "lufs", "true-peak", "spectrum", "spectrogram", "correlation", "crest-factor",
+    ].map((id) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
   },
   {
     id: "broadcast-live",
     label: "Broadcast, live & OBS",
-    children: broadcast.map(([id]) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
+    children: [
+      "noise-suppression", "noise-gate-live", "duck-under-voice", "vst-host", "apo", "loudness-norm", "monitor-vs-program",
+    ].map((id) => ({ id: `node-${id}`, label: terms[id].name, termId: id })),
   },
 ];
 
 const samples = [
   {
     id: "tone-sweep-cc0",
-    title: "Generated tone + noise bed (CC0)",
+    title: "Generated dynamic bed (CC0)",
     license: "CC0-1.0",
     source: "audio-lexicon",
     path: "samples/curated/tone-bed.wav",
@@ -908,7 +1650,8 @@ const samples = [
     curated: false,
   },
 ];
-const lexicon = { version: "0.1.0", tree, terms, samples };
+
+const lexicon = { version: versionJson.version, tree, terms, samples };
 mkdirSync(join(root, "catalog"), { recursive: true });
-writeFileSync(join(root, "catalog", "lexicon.json"), JSON.stringify(lexicon, null, 2));
-console.log(`Wrote catalog with ${Object.keys(terms).length} terms`);
+writeFileSync(join(root, "catalog", "lexicon.json"), JSON.stringify(lexicon, null, 2) + "\n");
+console.log(`Wrote catalog v${lexicon.version} with ${Object.keys(terms).length} terms`);
