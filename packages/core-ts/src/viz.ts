@@ -314,6 +314,13 @@ export function dynamicsTransferCurve(
       if (inDb < thresh) {
         outDb = clamp(thresh - (thresh - inDb) * ratio, -60, 0);
       }
+    } else if (audition === "upward-compression") {
+      const thresh = Number(values.threshold ?? -24);
+      const amount = clamp(Number(values.amount ?? 10), 0, 24);
+      if (inDb < thresh && inDb > -58) {
+        const lift = Math.min(amount, (thresh - inDb) * 0.65);
+        outDb = clamp(inDb + lift, -60, 0);
+      }
     }
     pts.push({ inDb, outDb });
   }

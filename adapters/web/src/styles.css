@@ -363,7 +363,7 @@ body::before {
 
 .viz-wrap {
   margin: 1rem 0 0.5rem;
-  height: 160px;
+  height: 185px;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
 }
 

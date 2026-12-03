@@ -85,7 +85,11 @@ function needsLiveTelemetry(): boolean {
     term.audition === "gate" ||
     term.audition === "ducking" ||
     term.audition === "sidechain" ||
-    term.audition === "parallel-compression"
+    term.audition === "parallel-compression" ||
+    term.audition === "multiband-dynamics" ||
+    term.audition === "upward-compression" ||
+    term.audition === "loudness-norm" ||
+    term.audition === "noise-suppression"
   );
 }
 
@@ -124,6 +128,7 @@ async function ensureGraph() {
     graph.output.connect(ctx.destination);
   }
   if (graph.ctx.state === "suspended") await graph.ctx.resume();
+  await graph.ready;
   return graph;
 }
 

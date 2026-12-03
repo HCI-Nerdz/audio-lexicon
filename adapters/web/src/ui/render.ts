@@ -6,6 +6,7 @@ import {
   isHomeTerm,
   responseForAudition,
 } from "@hci-nerdz/core-ts";
+import { drawConceptViz } from "./concept-viz.js";
 import versionJson from "../data/version.json";
 
 const version = versionJson as { version: string; channel: string; name?: string };
@@ -277,9 +278,15 @@ export function drawViz(
   const viz = styles.getPropertyValue("--viz").trim() || "#0f6b5c";
   const accent2 = styles.getPropertyValue("--accent-2").trim() || "#c45c26";
   const muted = styles.getPropertyValue("--muted").trim() || "#4a5a52";
+  const ink = styles.getPropertyValue("--ink").trim() || "#1a2420";
+  const surface = styles.getPropertyValue("--surface").trim() || "#ffffff";
 
   if (!isScrollingSpectrogram) {
     ctx.clearRect(0, 0, w, h);
+  }
+
+  if (drawConceptViz(ctx, w, h, term, values, { viz, accent2, muted, ink, surface }, telemetry)) {
+    return;
   }
 
   if (term.viz === "conceptual") {
@@ -602,7 +609,8 @@ export function drawViz(
       term.audition === "limiter" ||
       term.audition === "expander" ||
       term.audition === "gate" ||
-      term.audition === "parallel-compression"
+      term.audition === "parallel-compression" ||
+      term.audition === "upward-compression"
     ) {
       const padL = 36;
       const padR = telemetry ? 64 : 16;
@@ -656,21 +664,26 @@ export function drawViz(
       ctx.fillStyle = accent2;
       ctx.fillText(`${markerDb.toFixed(0)} dB`, Math.min(padL + pw - 36, mapX(markerDb) + 3), padT + 12);
 
-      // Live gain-reduction meter on the right when playing
+      // Live gain-reduction (or upward lift) meter on the right when playing
       if (telemetry) {
         const gx = padL + pw + 14;
         const gw = 38;
+        const isUpward = term.audition === "upward-compression";
         const gr = Math.abs(telemetry.gainReductionDb);
-        const frac = Math.min(1, gr / 30);
+        const frac = Math.min(1, gr / 24);
         ctx.fillStyle = muted;
         ctx.globalAlpha = 0.16;
         ctx.fillRect(gx, padT, gw, ph);
         ctx.globalAlpha = 1;
-        ctx.fillStyle = accent2;
-        ctx.fillRect(gx, padT, gw, ph * frac);
+        ctx.fillStyle = isUpward ? viz : accent2;
+        if (isUpward) {
+          ctx.fillRect(gx, padT + ph * (1 - frac), gw, ph * frac);
+        } else {
+          ctx.fillRect(gx, padT, gw, ph * frac);
+        }
         ctx.fillStyle = muted;
-        ctx.fillText("GR", gx + 10, padT - 3);
-        ctx.fillText(`-${gr.toFixed(1)}`, gx + 2, h - 4);
+        ctx.fillText(isUpward ? "Lift" : "GR", gx + 8, padT - 3);
+        ctx.fillText(`${isUpward ? "+" : "-"}${gr.toFixed(1)}`, gx + 2, h - 4);
       }
       return;
     }
